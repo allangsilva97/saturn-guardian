@@ -16,7 +16,7 @@ const fs = require('fs');
 // taken into account), or full screen. The HUD bar sits above the game area, so the window is that much taller.
 // Saved in display.json in the save folder.
 const SIZES = ['960x540', '1280x720', '1600x900', '1920x1080', '2560x1440', '3840x2160'];
-const HUD_H = 30;
+const HUD_H = 52; // the bar above the game area (30) and the one below it (22)
 const displayFile = () => path.join(app.getPath('userData'), 'display.json');
 const parseSize = (size) => size.split('x').map(Number);
 const scale = () => screen.getPrimaryDisplay().scaleFactor || 1;

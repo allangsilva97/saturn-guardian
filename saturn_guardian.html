@@ -56,8 +56,9 @@
         body.screen-full:not(.touch) #game-container { position: fixed; inset: 0; width: 100vw !important; height: 100vh; border: 0; border-radius: 0;
             box-shadow: none; background: #000; align-items: center; }
         body.screen-full:not(.touch) #game-container > .hud-top { width: 100%; height: 30px; flex: none; box-sizing: border-box; }
-        body.screen-full:not(.touch) #game-container > .hud-bottom { display: none; }
-        body.screen-full:not(.touch) #canvas-wrap { flex: none; width: min(100vw, calc((100vh - 30px) * 16 / 9)); margin: auto 0; }
+        body.screen-full:not(.touch) #game-container > .hud-bottom { height: 22px; flex: none; box-sizing: border-box; padding-top: 0; padding-bottom: 0; overflow: hidden; white-space: nowrap; }
+        body.screen-full:not(.touch) #game-container > .hud-bottom > div { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+        body.screen-full:not(.touch) #canvas-wrap { flex: none; width: min(100vw, calc((100vh - 52px) * 16 / 9)); margin: auto 0; }
         /* ---- Online co-op: what Player 2 sees on their computer (the host's game, streamed) ---- */
         #net-video-wrap { width: min(100vw, calc((100vh - 30px) * 16 / 9)); aspect-ratio: 16 / 9; cursor: crosshair; }
         #net-video { image-rendering: pixelated; }
@@ -114,7 +115,7 @@
                     <button onclick="openInventory()" class="px-5 py-2 saturn-button pixel-font text-sky-300 text-[10px] font-bold uppercase rounded">INVENTORY</button>
                     <button onclick="openControls()" class="px-5 py-2 saturn-button pixel-font text-emerald-300 text-[10px] font-bold uppercase rounded">CONTROLS</button>
                 </div>
-                <p id="gfx-edition" class="text-sm text-slate-400 tracking-widest uppercase">8 Worlds &bull; 41 Stages &bull; 64-Bit Enhanced Edition</p>
+                <p id="gfx-edition" class="text-sm text-slate-400 tracking-widest uppercase">8 Worlds &bull; 57 Stages &bull; 64-Bit Enhanced Edition</p>
             </div>
 
             <div class="w-full max-w-5xl saturn-panel p-5 mb-3 rounded-lg">
@@ -174,7 +175,7 @@
                         </div>
                         <div id="stage-select" class="grid grid-cols-2 gap-2"></div>
                         <div class="pixel-font text-[10px] text-yellow-400 mt-4 mb-2">-- DIFFICULTY --</div>
-                        <div id="difficulty" class="flex space-x-2 mb-2"></div>
+                        <div id="difficulty" class="flex gap-1.5 mb-2"></div>
                         <div id="difficulty-desc" class="text-[11px] text-slate-400 leading-snug"></div>
                         <div class="pixel-font text-[10px] text-yellow-400 mt-4 mb-2">-- LOCAL CO-OP --</div>
                         <div id="coop-panel"></div>
@@ -329,6 +330,7 @@
                     <button onclick="closeControls()" class="px-4 py-2 saturn-button pixel-font text-yellow-300 text-[10px] rounded">DONE</button>
                 </div>
             </div>
+            <div id="controls-prio" class="mb-3 pb-3 border-b border-slate-800"></div>
             <div id="controls-table" class="overflow-x-auto"></div>
             <div class="text-[11px] text-slate-400 leading-snug mt-2">Fixed: the mouse aims, left click fires, right click throws a grenade and the wheel swaps weapons (Player 1);
                 a gamepad's left stick and D-pad move and its right stick aims; Esc always pauses. A key can do one thing per player: binding it moves it.
@@ -718,14 +720,33 @@
     const hasPerk = (it, k) => !!it && activePerks(it).includes(k);
     const itemDmgMult = it => RARITIES[it.rarity].mult * (1 + 0.015 * (it.level - 1));
     const magSizeOf = it => Math.max(1, Math.round(WEAPONS[it.wid].mag * (hasPerk(it, 'deepmag') ? 1 + 0.25 * perkStrength(it.level) : 1)));
-    // ---- Difficulty: scales enemy toughness, credits, champion count and chest loot odds ----
+    // ---- Difficulty: scales how many enemies there are and how tough, fast, accurate and alert they are, the damage you
+    // take, how soon your shield recharges, your lives, what drops and what the credits and loot pay.
+    //   hp / dmg / speed / count: enemy health, damage you take, enemy speed, enemies per stage (the boss has its own: boss)
+    //   shot: enemy bullet speed   fire: enemy fire rate   spread: how far enemy automatic fire strays   aware: how far enemies notice you
+    //   regen: how long your shield waits before it recharges   drops: chance of ammo and power orbs   champs: extra champions
+    //   champLife: does a champion grant a life?   credits / loot: what the stage pays
     const DIFFICULTIES = {
-        easy:   { name: 'EASY',   color: '#4ade80', hp: 0.75, dmg: 0.8,  speed: 0.9,  count: 0.8, credits: 0.8, champs: -1, lives: 3, desc: '3 lives per stage. 20% fewer enemies, with 25% less health and 10% slower; you take 20% less damage. 20% fewer credits, weaker loot odds.',
+        story:  { name: 'STORY',  color: '#67e8f9', hp: 0.55, dmg: 0.5, speed: 0.8, count: 0.6, boss: 0.7, shot: 0.8, fire: 0.75, spread: 1.6, aware: 0.75, regen: 0.6, drops: 1.5,
+                  champs: -1, champLife: true, lives: 5, credits: 0.6,
+                  desc: '5 lives per stage. 40% fewer enemies, with 45% less health, 20% slower, and slower, less accurate shots; you take 50% less damage and your shield recharges sooner. More ammo and power drops, and bosses with 30% less health. 40% fewer credits, weaker loot odds.',
+                  loot: [['exotic', 0.002], ['legendary', 0.02], ['rare', 0.12], ['common', 0.858]] },
+        easy:   { name: 'EASY',   color: '#4ade80', hp: 0.75, dmg: 0.8, speed: 0.9, count: 0.8, boss: 0.85, shot: 0.9, fire: 0.9, spread: 1.25, aware: 0.9, regen: 0.8, drops: 1.2,
+                  champs: -1, champLife: true, lives: 3, credits: 0.8,
+                  desc: '3 lives per stage. 20% fewer enemies with 25% less health, 10% slower and a bit less accurate; you take 20% less damage. More ammo drops, and bosses with 15% less health. 20% fewer credits, weaker loot odds.',
                   loot: [['exotic', 0.005], ['legendary', 0.03], ['rare', 0.165], ['common', 0.80]] },
-        normal: { name: 'NORMAL', color: '#facc15', hp: 1,    dmg: 1.2,  speed: 1,    count: 1,   credits: 1,   champs: 0,  lives: 2, desc: 'The intended experience: 2 lives per stage, enemies at full strength and speed, and you take 20% more damage. Loot: Common 74%, Rare 20%, Legendary 5%, Exotic 1%.',
+        normal: { name: 'NORMAL', color: '#facc15', hp: 1, dmg: 1.2, speed: 1, count: 1, boss: 1, shot: 1, fire: 1, spread: 1, aware: 1, regen: 1, drops: 1,
+                  champs: 0, champLife: true, lives: 2, credits: 1,
+                  desc: 'The intended experience: 2 lives per stage, enemies at full strength and speed, and you take 20% more damage. Loot: Common 74%, Rare 20%, Legendary 5%, Exotic 1%.',
                   loot: DROP_TABLE },
-        hard:   { name: 'HARD',   color: '#f87171', hp: 1.55, dmg: 1.7,  speed: 1.25, count: 1.4, credits: 1.3, champs: 1,  lives: 1, desc: 'A single life per stage. 40% more enemies with 55% more health, 25% faster, and you take 70% more damage, plus an extra champion. 30% more credits; loot: Rare 27%, Legendary 9%, Exotic 2%.',
+        hard:   { name: 'HARD',   color: '#f87171', hp: 1.55, dmg: 1.7, speed: 1.25, count: 1.4, boss: 1.2, shot: 1.1, fire: 1.15, spread: 0.8, aware: 1.15, regen: 1.3, drops: 0.85,
+                  champs: 1, champLife: true, lives: 1, credits: 1.3,
+                  desc: 'A single life per stage. 40% more enemies with 55% more health, 25% faster, shooting 15% more often and more accurately; you take 70% more damage and your shield recharges later, plus an extra champion. Bosses have 20% more health. 30% more credits; loot: Rare 27%, Legendary 9%, Exotic 2%.',
                   loot: [['exotic', 0.02], ['legendary', 0.09], ['rare', 0.27], ['common', 0.62]] },
+        legend: { name: 'LEGEND', color: '#e879f9', hp: 2.2, dmg: 2.4, speed: 1.4, count: 1.7, boss: 1.5, shot: 1.2, fire: 1.3, spread: 0.6, aware: 1.3, regen: 1.8, drops: 0.7,
+                  champs: 2, champLife: false, lives: 1, credits: 1.8,
+                  desc: 'For veterans: one life, and champions grant none. 70% more enemies with 120% more health, 40% faster, shooting 30% more often and very accurately; you take 140% more damage and your shield recharges much later, plus two extra champions. Bosses have 50% more health. 80% more credits; loot: Rare 32%, Legendary 14%, Exotic 4%.',
+                  loot: [['exotic', 0.04], ['legendary', 0.14], ['rare', 0.32], ['common', 0.50]] },
     };
     const dcfg = () => DIFFICULTIES[save.difficulty] || DIFFICULTIES.normal;
     function rollRarity(table = dcfg().loot) {
@@ -911,20 +932,9 @@
     function setBody(b) { if (!['m', 'f', 'x'].includes(b)) return; save.body = b; persist(); renderOrigin(); }
 
     // ---- Local co-op (menu): Player 2 picks their own class, subclass and origin and shares the loadout and armor ----
-    const P2_DEFAULT = { on: false, cls: 'sentinel', el: 'shock', species: 'machine', body: 'x' };
-    function p2cfg() { // fills in and checks save.p2 in place (callers may hold on to it)
+    function p2cfg() { // Player 2's settings, checked in place (callers may hold on to the object)
         if (!save.p2 || typeof save.p2 !== 'object') save.p2 = {};
-        const s = save.p2;
-        for (const k in P2_DEFAULT) if (!hasOwn(s, k)) s[k] = P2_DEFAULT[k];
-        if (!CLASSES[s.cls]) s.cls = P2_DEFAULT.cls;
-        if (!ELEMENTS[s.el]) s.el = P2_DEFAULT.el;
-        if (!SPECIES[s.species]) s.species = P2_DEFAULT.species;
-        if (!['m', 'f', 'x'].includes(s.body)) s.body = 'x';
-        if (!Array.isArray(s.loadout)) s.loadout = null;
-        if (!Array.isArray(s.dev) || s.dev.length !== 2 || !s.dev.every(d => d === 'kb' || d === 'pad')) s.dev = ['kb', 'pad']; // Player 1, Player 2
-        if (s.mouse !== 1) s.mouse = 0; // who aims with the mouse when both play on the keyboard
-        if (!s.ability || typeof s.ability !== 'object') s.ability = {};
-        return s;
+        return Object.assign(save.p2, cleanP2(save.p2));
     }
     function p2Loadout() { // Player 2's three weapons (from the shared inventory); an empty or missing slot takes Player 1's
         const s = p2cfg();
@@ -963,6 +973,7 @@
             </div>` + (!s.on ? '' : `
             <div class="grid grid-cols-2 gap-2 mb-2">${[0, 1].map(i => `<div><div class="text-[10px] ${i ? 'text-orange-300' : 'text-sky-300'} mb-1">PLAYER ${i + 1} PLAYS WITH</div>
                 <div class="flex gap-1">${pick(s.dev[i] === 'kb', '#38bdf8', `setDev(${i},'kb')`, 'KEYBOARD + MOUSE')}${pick(s.dev[i] === 'pad', '#fb923c', `setDev(${i},'pad')`, 'GAMEPAD')}</div></div>`).join('')}</div>
+            ${s.dev.includes('pad') ? `<div class="flex flex-col gap-1 mb-2">${[0, 1].filter(i => s.dev[i] === 'pad').map(padLine).join('')}</div>` : ''}
             ${bothKb ? `<div class="flex items-center gap-2 mb-1"><span class="text-[10px] text-slate-400 shrink-0">THE MOUSE AIMS FOR</span>${pick(s.mouse === 0, '#38bdf8', `setP2('mouse',0)`, 'PLAYER 1')}${pick(s.mouse === 1, '#fb923c', `setP2('mouse',1)`, 'PLAYER 2')}</div>
             <div class="text-[11px] text-slate-500 leading-snug mb-2">Both on the keyboard: Player 1 uses the left keys and Player 2 the arrows and number pad (Player 2 can also plug in a second keyboard and use those keys on it).
                 A computer sees every mouse as the same cursor, so only one player can aim with it; the other aims with their keys.</div>` : ''}
@@ -1037,7 +1048,7 @@
 
     const WORLDS = [
         {
-            name: 'IRON YARD', stages: ['OUTER DOCKS', 'RUST LINES', 'FOUNDRY ROW', "OVERSEER'S NEST"], boss: 'overseer', color: '#38bdf8',
+            name: 'IRON YARD', stages: ['OUTER DOCKS', 'RUST LINES', 'FOUNDRY ROW', 'CRANE GRAVEYARD', 'SMELTER DESCENT', "OVERSEER'S NEST"], boss: 'overseer', color: '#38bdf8',
             sky: ['#020617', '#1e1b4b', '#3b0764'], planet: { x: 370, y: 58, r: 24, c1: '#fde68a', c2: '#92400e', ring: 'rgba(253,230,138,0.55)' },
             far: '#111a33', mid: '#18213a', midTop: '#243049', lights: 'rgba(250,204,21,0.55)', structure: 'city',
             ground: '#1e293b', groundTop: '#475569', seam: '#273449', plat: '#334155', platTop: '#94a3b8', platGlow: 'rgba(56,189,248,0.25)',
@@ -1045,7 +1056,7 @@
             pool: { scav: 4, raider: 3, brute: 2, drone: 1.5, turret: 1, juggernaut: 0.4, rifleman: 2, skirmisher: 1 },
         },
         {
-            name: 'CRIMSON DUNES', stages: ['RED WASTES', 'GLASS CANYON', 'SCORCHED REACH', "TYRANT'S PIT"], boss: 'tyrant', color: '#fb923c',
+            name: 'CRIMSON DUNES', stages: ['RED WASTES', 'GLASS CANYON', 'SCORCHED REACH', 'OBELISK FIELDS', 'CANYON RUN', "TYRANT'S PIT"], boss: 'tyrant', color: '#fb923c',
             sky: ['#1c0a05', '#7c2d12', '#ea580c'], planet: { x: 110, y: 52, r: 15, c1: '#fef3c7', c2: '#f59e0b', ring: null },
             far: '#4a1a0c', mid: '#5c2410', midTop: '#7c3414', lights: null, structure: 'mesa',
             ground: '#7c2d12', groundTop: '#c2410c', seam: '#6b260f', plat: '#78350f', platTop: '#fdba74', platGlow: 'rgba(251,146,60,0.25)',
@@ -1053,7 +1064,7 @@
             pool: { raider: 3, brute: 3, sniper: 2, charger: 2, drone: 1.5, juggernaut: 0.8, rifleman: 2, ravager: 0.5 },
         },
         {
-            name: 'FROZEN MOON', stages: ['RIME FIELDS', 'CRYO VAULT', 'SHIVER PASS', 'PALE ARCHIVE', 'HIVE THRONE'], boss: 'hive', color: '#7dd3fc',
+            name: 'FROZEN MOON', stages: ['RIME FIELDS', 'CRYO VAULT', 'SHIVER PASS', 'PALE ARCHIVE', 'ICE SPIRES', 'GLACIER DROP', 'HIVE THRONE'], boss: 'hive', color: '#7dd3fc',
             sky: ['#020617', '#0c4a6e', '#7dd3fc'], planet: { x: 340, y: 70, r: 40, c1: '#bae6fd', c2: '#1e3a8a', ring: 'rgba(224,242,254,0.5)' },
             far: '#0f2a44', mid: '#1e3a5f', midTop: '#bae6fd', lights: null, structure: 'ice',
             ground: '#334155', groundTop: '#e0f2fe', seam: '#3b4a60', plat: '#475569', platTop: '#f0f9ff', platGlow: 'rgba(186,230,253,0.3)',
@@ -1061,7 +1072,7 @@
             pool: { scav: 2, shieldbearer: 3, drone: 2, bomber: 2, charger: 1.5, turret: 1.5, skirmisher: 1.5, rifleman: 1.5 },
         },
         {
-            name: 'VOID CITADEL', stages: ['SHATTERED GATE', 'HALL OF ECHOES', 'UMBRAL STAIR', 'NULL GARDENS', "HERALD'S SPIRE"], boss: 'herald', color: '#c084fc',
+            name: 'VOID CITADEL', stages: ['SHATTERED GATE', 'HALL OF ECHOES', 'UMBRAL STAIR', 'NULL GARDENS', 'WHISPERING CRYPTS', 'ABYSS BRIDGES', "HERALD'S SPIRE"], boss: 'herald', color: '#c084fc',
             sky: ['#000000', '#1e0536', '#4c1d95'], planet: { x: 360, y: 62, r: 22, c1: '#000000', c2: '#000000', ring: 'rgba(192,132,252,0.8)', hole: true },
             far: '#1a0b2e', mid: '#2a1048', midTop: '#7e22ce', lights: 'rgba(216,180,254,0.5)', structure: 'spires',
             ground: '#1e1b2e', groundTop: '#a855f7', seam: '#2e2547', plat: '#3b2a5c', platTop: '#d8b4fe', platGlow: 'rgba(168,85,247,0.35)',
@@ -1069,7 +1080,7 @@
             pool: { phantom: 3, shieldbearer: 2, sniper: 2, bomber: 1.5, charger: 2, juggernaut: 1, ravager: 0.6, skirmisher: 1 },
         },
         {
-            name: 'VERDANT MAW', stages: ['OVERGROWN LANDING', 'ROOTWAY', 'SPORE HOLLOW', 'CANOPY RUINS', 'THE TANGLE', "THORN QUEEN'S BOWER"], boss: 'thorn', color: '#4ade80',
+            name: 'VERDANT MAW', stages: ['OVERGROWN LANDING', 'ROOTWAY', 'SPORE HOLLOW', 'CANOPY RUINS', 'THE TANGLE', 'HANGING GARDENS', 'BURIED TEMPLE', "THORN QUEEN'S BOWER"], boss: 'thorn', color: '#4ade80',
             sky: ['#03140a', '#14532d', '#65a30d'], planet: { x: 120, y: 56, r: 20, c1: '#d9f99d', c2: '#3f6212', ring: null },
             far: '#0b2a17', mid: '#123d22', midTop: '#4d7c0f', lights: 'rgba(190,242,100,0.45)', structure: 'trees',
             ground: '#1a2e1a', groundTop: '#65a30d', seam: '#22381f', plat: '#3f2d1c', platTop: '#a3e635', platGlow: 'rgba(163,230,53,0.25)',
@@ -1077,7 +1088,7 @@
             pool: { raider: 2, charger: 3, phantom: 1.5, bomber: 1.5, brute: 2, sniper: 1.5, drone: 1, skirmisher: 2, rifleman: 1.5 },
         },
         {
-            name: 'MOLTEN FORGE', stages: ['CINDER GATE', 'SLAG RIVERS', 'ANVIL WORKS', 'EMBER SPIRES', "FORGEMASTER'S CRUCIBLE"], boss: 'forgemaster', color: '#f97316',
+            name: 'MOLTEN FORGE', stages: ['CINDER GATE', 'SLAG RIVERS', 'ANVIL WORKS', 'EMBER SPIRES', 'CHAIN LIFTS', 'CRUCIBLE STAIRS', "FORGEMASTER'S CRUCIBLE"], boss: 'forgemaster', color: '#f97316',
             sky: ['#0c0404', '#450a0a', '#c2410c'], planet: { x: 360, y: 60, r: 30, c1: '#fecaca', c2: '#7f1d1d', ring: 'rgba(251,146,60,0.5)' },
             far: '#2a0b07', mid: '#3b0f0a', midTop: '#ea580c', lights: 'rgba(251,146,60,0.6)', structure: 'stacks',
             ground: '#292524', groundTop: '#f97316', seam: '#3a2f2a', plat: '#44403c', platTop: '#fdba74', platGlow: 'rgba(249,115,22,0.35)',
@@ -1085,7 +1096,7 @@
             pool: { brute: 3, juggernaut: 1.5, turret: 2, bomber: 2, shieldbearer: 2, charger: 1.5, ravager: 1.2, rifleman: 2 },
         },
         {
-            name: 'TEMPEST REACH', stages: ['STORMBREAK PIER', 'LIGHTNING ROADS', 'DROWNED DECKS', 'EYE OF THE GALE', 'SKYWRECK', 'TEMPEST TITAN'], boss: 'titan', color: '#60a5fa',
+            name: 'TEMPEST REACH', stages: ['STORMBREAK PIER', 'LIGHTNING ROADS', 'DROWNED DECKS', 'EYE OF THE GALE', 'SKYWRECK', 'MAST FOREST', 'STORM CELLARS', 'TEMPEST TITAN'], boss: 'titan', color: '#60a5fa',
             sky: ['#020617', '#1e293b', '#475569'], planet: { x: 300, y: 50, r: 18, c1: '#e2e8f0', c2: '#334155', ring: null },
             far: '#111827', mid: '#1f2937', midTop: '#93c5fd', lights: 'rgba(147,197,253,0.5)', structure: 'city',
             ground: '#1f2937', groundTop: '#60a5fa', seam: '#2b3544', plat: '#374151', platTop: '#bfdbfe', platGlow: 'rgba(96,165,250,0.3)',
@@ -1093,7 +1104,7 @@
             pool: { drone: 3, bomber: 2.5, sniper: 2, raider: 2, turret: 1.5, phantom: 1.5, juggernaut: 0.8, rifleman: 2, skirmisher: 1.5, ravager: 0.8 },
         },
         {
-            name: 'ASTRAL THRONE', stages: ['THRESHOLD OF LIGHT', 'PRISM STEPS', 'CHOIR OF STARS', 'MIRROR SEA', 'EVENT HORIZON', 'THE ASTRAL THRONE'], boss: 'arbiter', color: '#fde047',
+            name: 'ASTRAL THRONE', stages: ['THRESHOLD OF LIGHT', 'PRISM STEPS', 'CHOIR OF STARS', 'MIRROR SEA', 'EVENT HORIZON', 'SHATTERED SPIRES', 'RUNE LABYRINTH', 'THE ASTRAL THRONE'], boss: 'arbiter', color: '#fde047',
             sky: ['#0a0614', '#312e81', '#f5d0fe'], planet: { x: 240, y: 52, r: 34, c1: '#fffbeb', c2: '#fbbf24', ring: 'rgba(253,224,71,0.7)' },
             far: '#1e1b4b', mid: '#2e2a6b', midTop: '#fde68a', lights: 'rgba(254,240,138,0.6)', structure: 'crystals',
             ground: '#1e1b4b', groundTop: '#fde047', seam: '#2a2660', plat: '#3730a3', platTop: '#fef9c3', platGlow: 'rgba(253,224,71,0.35)',
@@ -1101,10 +1112,30 @@
             pool: { phantom: 3, shieldbearer: 2, sniper: 2, juggernaut: 1.2, drone: 2, charger: 1.5, bomber: 1, ravager: 1, skirmisher: 1.5, rifleman: 1.5 },
         },
     ];
-    // Stage index -> [world, stage in world]; worlds have 4-6 stages and the last one is the boss
+    // Stage index -> [world, stage in world]; worlds have 6-8 stages and the last one is the boss
     const STAGE_INDEX = WORLDS.flatMap((w, wi) => w.stages.map((_, si) => [wi, si]));
     const WORLD_START = WORLDS.map((_, wi) => STAGE_INDEX.findIndex(([a]) => a === wi));
     const TOTAL_STAGES = STAGE_INDEX.length;
+    // The stages added before each boss have a character of their own (every stage still gets a bit of everything):
+    //   skyline: high routes (climbs, bridges, buildings)    ruins: runes, tablets and phantom stairs
+    //   gauntlet: long jumps, lifts and wide gaps            descent: starts high and the route drops away
+    const STAGE_KIND = { 'CRANE GRAVEYARD': 'skyline', 'SMELTER DESCENT': 'descent', 'OBELISK FIELDS': 'ruins', 'CANYON RUN': 'gauntlet',
+        'ICE SPIRES': 'skyline', 'GLACIER DROP': 'descent', 'WHISPERING CRYPTS': 'ruins', 'ABYSS BRIDGES': 'gauntlet',
+        'HANGING GARDENS': 'skyline', 'BURIED TEMPLE': 'ruins', 'CHAIN LIFTS': 'gauntlet', 'CRUCIBLE STAIRS': 'descent',
+        'MAST FOREST': 'skyline', 'STORM CELLARS': 'ruins', 'SHATTERED SPIRES': 'skyline', 'RUNE LABYRINTH': 'ruins' };
+    const KIND_TAGLINE = { skyline: 'HIGH ROUTES: CLIMBS, BRIDGES AND BUILDINGS', ruins: 'ANCIENT RUINS: LOOK FOR RUNES, TABLETS AND HIDDEN STAIRS',
+        gauntlet: 'THE LONG JUMP: BRIDGES, LIFTS AND WIDE GAPS', descent: 'A LONG WAY DOWN: THE ROUTE DROPS AWAY BELOW YOU' };
+    // Lore tablets (one per world, three lines each): reading one is a small secret
+    const LORE = [
+        [['THE YARD NEVER SLEPT.', 'THEN THE CRANES STOPPED, ALL AT ONCE.'], ['LOG 114: THE OVERSEER IS NOT HUNTING US.', 'IT IS COUNTING US.'], ['SCRAWLED ON A GIRDER:', 'THE WALLS REMEMBER EVERY SHOT.']],
+        [['THE GLASS WAS ONCE A CITY.', 'THE SAND DOES NOT FORGIVE.'], ["THE TYRANT'S LAW: NO ONE LEAVES THE PIT.", 'ITS PRISONERS BUILT THE PIT.'], ['A SINGLE FOOTPRINT, POINTING IN.', 'NONE POINTING OUT.']],
+        [['THE ARCHIVE KEEPS ONLY THE COLD MEMORIES.', 'THE WARM ONES FELL OUT OF THE WORLD.'], ['THE HIVE SINGS BELOW THE ICE.', 'LISTEN, AND IT SINGS BACK.'], ['FROST CAN BE BEAUTIFUL.', 'ASK THE ONES TRAPPED IN IT.']],
+        [['NIMAYS ASKED THE ECHOES ONE QUESTION.', 'THEY HAVE BEEN ANSWERING EVER SINCE.'], ['THE HERALD DOES NOT SPEAK.', 'THE WALLS SPEAK FOR IT.'], ['EVERY STAIR LEADS DOWN.', 'THE SPIRE IS A WELL.']],
+        [['THE QUEEN WAS A GARDENER FIRST.', 'SHE ONLY WANTED THINGS TO GROW.'], ['THE SPORES CARRY NAMES.', 'THEY REMEMBER WHO YOU ARE.'], ['THE ROOTS HOLD UP THE RUINS.', 'THE RUINS HOLD UP THE ROOTS.']],
+        [['THE FORGEMASTER SWORE HE WOULD END WAR.', 'SO HE BUILT THE LAST ARMY.'], ['THE SLAG IS FLOWING BACKWARDS.', 'SOMETHING BELOW IS WAKING UP.'], ['ON THE ANVIL: TEMPER ME WITH HOPE.', 'THE RUST SAYS OTHERWISE.']],
+        [['THE STORM IS NOT WEATHER.', 'IT IS A VOICE, AND IT IS ANGRY.'], ['TITAN-CLASS WRECKAGE, FOUR KILOMETRES LONG.', 'NOBODY SAW IT FALL.'], ['ONE LIGHTHOUSE STILL BURNS.', 'ASK WHO KEEPS IT LIT.']],
+        [['THE ARBITER WEIGHS EVERY LIGHT.', 'FEW ARE FOUND WANTING. FEWER, WHOLE.'], ['HUMANS, MACHINES, BEINGS OF LIGHT:', 'THE THRONE WAS BUILT FOR ALL THREE.'], ['BEYOND THE THRONE, A NEW ASTRAL PLANE.', 'WHO WALKS IT FIRST?']],
+    ];
     // Secret stage, outside the campaign count: NIMAYS SANCTUM. Unlocked by the Echo Shard hidden in the
     // secret bunker of 4-2 HALL OF ECHOES, or by finishing the campaign.
     const SECRET_STAGE = TOTAL_STAGES, SHARD_STAGE = WORLD_START[3] + 1;
@@ -1131,13 +1162,31 @@
     //  SAVE DATA
     // =====================================================================
     const SAVE_KEY = 'saturn-vanguard-save-v2';
+    // Player 2's settings (local co-op). Written before loadSave runs: it is called while the script loads.
+    const P2_DEFAULT = { on: false, cls: 'sentinel', el: 'shock', species: 'machine', body: 'x', dev: ['kb', 'pad'], mouse: 0, loadout: null, ability: {} };
+    function cleanP2(src) { // a checked copy: unknown or broken values fall back to the defaults
+        const o = src && typeof src === 'object' ? src : {}, has = (t, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(t, k);
+        const ability = {};
+        if (o.ability && typeof o.ability === 'object') for (const c of Object.keys(CLASS_ABILITIES)) if (has(CLASS_ABILITIES[c], o.ability[c])) ability[c] = o.ability[c];
+        return {
+            on: !!o.on,
+            cls: has(CLASSES, o.cls) ? o.cls : P2_DEFAULT.cls,
+            el: has(ELEMENTS, o.el) ? o.el : P2_DEFAULT.el,
+            species: has(SPECIES, o.species) ? o.species : P2_DEFAULT.species,
+            body: ['m', 'f', 'x'].includes(o.body) ? o.body : P2_DEFAULT.body,
+            dev: Array.isArray(o.dev) && o.dev.length === 2 && o.dev.every(d => d === 'kb' || d === 'pad') ? o.dev.slice() : P2_DEFAULT.dev.slice(), // Player 1, Player 2
+            mouse: o.mouse === 1 ? 1 : 0, // who aims with the mouse when both play on the keyboard
+            loadout: Array.isArray(o.loadout) ? o.loadout.slice(0, 3).map(u => typeof u === 'string' ? u : null) : null,
+            ability,
+        };
+    }
     function defaultSave() {
         const inv = withStarterKit([]);
         const s = { credits: 0, gold: 0, unlocked: 0, best: 0, cleared: [], difficulty: 'normal', hordeBest: 0,
                  armor: Object.fromEntries(ARMOR_IDS.map(k => [k, 0])), paints: ['standard'], paint: Object.fromEntries(ARMOR_IDS.map(k => [k, 'standard'])),
                  skins: ['standard'], weaponSkin: {}, keys: Object.fromEntries(SIGIL_IDS.map(k => [k, 0])), sealed: [],
                  contracts: [], offers: {}, inventory: inv, loadout: [], nimaysUnlocked: false, nimaysWins: 0,
-                 species: 'human', body: 'm', ability: {}, layout: 2 };
+                 species: 'human', body: 'm', ability: {}, p2: cleanP2(null), layout: 3 };
         fixLoadout(s); refillOffers(s);
         return s;
     }
@@ -1173,18 +1222,23 @@
                     const lvl = Math.min(MAX_UPGRADE, Math.max(0, (raw.upgrades && raw.upgrades[k]) | 0));
                     return sum + base * lvl * (lvl + 1) / 2;
                 }, 0);
-                // Saves from before the 8-world campaign used 3 stages per world: map each old stage onto
-                // the same world (its boss onto the new boss stage) so nothing cleared or unlocked is lost
-                const oldLayout = raw.layout !== 2;
-                const fromOld = i => { const w = Math.floor(i / 3), k = i % 3; return w >= 4 ? -1 : k === 2 ? WORLD_START[w] + WORLDS[w].stages.length - 1 : WORLD_START[w] + k; };
+                // Older saves counted fewer stages per world (layout 1: 3, in 4 worlds; layout 2: 4 to 6, in 8 worlds). Every
+                // old stage keeps its place in its world and the old boss maps onto the new boss, so nothing cleared is lost.
+                const lay = raw.layout === 3 ? 3 : raw.layout === 2 ? 2 : 1, oldLayout = lay !== 3;
+                const OLD = lay === 2 ? [4, 4, 5, 5, 6, 5, 6, 6] : [3, 3, 3, 3];
+                const where = i => { let w = 0, k = i; while (w < OLD.length && k >= OLD[w]) { k -= OLD[w]; w++; } return w < OLD.length ? [w, k] : null; };
+                const fromOld = i => { const t = where(i); return !t ? -1 : WORLD_START[t[0]] + (t[1] === OLD[t[0]] - 1 ? WORLDS[t[0]].stages.length - 1 : t[1]); };
                 const rawCleared = Array.isArray(raw.cleared) ? raw.cleared.filter(n => Number.isInteger(n) && n >= 0) : [];
                 let unlockedRaw = Math.max(0, raw.unlocked | 0);
-                if (oldLayout) { // a beaten old boss opens the next world's first stage
+                if (lay === 1) { // a beaten old boss opens the next world's first stage
                     unlockedRaw = unlockedRaw >= 12 ? WORLD_START[4] : fromOld(unlockedRaw);
                     for (const i of rawCleared) if (i % 3 === 2 && i < 12) unlockedRaw = Math.max(unlockedRaw, WORLD_START[Math.floor(i / 3) + 1]);
+                } else if (lay === 2) { // a boss reached but not beaten: the stages new before it come first
+                    const t = where(unlockedRaw);
+                    unlockedRaw = !t ? TOTAL_STAGES - 1 : (t[1] === OLD[t[0]] - 1 && !rawCleared.includes(unlockedRaw)) ? WORLD_START[t[0]] + OLD[t[0]] - 1 : fromOld(unlockedRaw);
                 }
                 const s = {
-                    layout: 2,
+                    layout: 3,
                     credits: Math.max(0, raw.credits | 0) + legacyRefund,
                     unlocked: Math.min(TOTAL_STAGES - 1, unlockedRaw),
                     difficulty: DIFFICULTIES[raw.difficulty] ? raw.difficulty : 'normal',
@@ -1210,9 +1264,10 @@
                     species: SPECIES[raw.species] ? raw.species : 'human',
                     body: ['m', 'f', 'x'].includes(raw.body) ? raw.body : 'm',
                     ability: Object.fromEntries(Object.keys(CLASS_ABILITIES).filter(c => raw.ability && CLASS_ABILITIES[c][raw.ability[c]]).map(c => [c, raw.ability[c]])),
+                    p2: cleanP2(raw.p2),
                 };
                 // the secret stage opens with the Echo Shard, or for anyone who has finished the campaign
-                s.nimaysUnlocked = !!raw.nimaysUnlocked || s.cleared.includes(TOTAL_STAGES - 1) || (oldLayout && rawCleared.includes(11));
+                s.nimaysUnlocked = !!raw.nimaysUnlocked || s.cleared.includes(TOTAL_STAGES - 1) || (lay === 1 && rawCleared.includes(11));
                 for (const [wid, sk] of Object.entries(raw.weaponSkin || {})) if (WEAPONS[wid] && s.skins.includes(sk)) s.weaponSkin[wid] = sk;
                 for (const id of CONTRACTOR_IDS) s.offers[id] = (raw.offers && Array.isArray(raw.offers[id]) ? raw.offers[id] : []).map(loadContract).filter(c => c && c.npc === id).slice(0, OFFERS_PER_CONTRACTOR);
                 fixLoadout(s); refillOffers(s);
@@ -1390,7 +1445,7 @@
         renderContractors();
         document.getElementById('menu-progress').textContent = `${save.cleared.length}/${TOTAL_STAGES}`;
         document.getElementById('difficulty').innerHTML = Object.entries(DIFFICULTIES).map(([id, d]) =>
-            `<button onclick="setDifficulty('${id}')" style="--c:${d.color}" class="pick ${save.difficulty === id ? 'sel' : ''} flex-1 py-2 text-xs font-bold rounded">${d.name}</button>`).join('');
+            `<button onclick="setDifficulty('${id}')" style="--c:${d.color}" class="pick ${save.difficulty === id ? 'sel' : ''} flex-1 px-1 py-2 text-[11px] font-bold rounded">${d.name}</button>`).join('');
         document.getElementById('difficulty-desc').textContent = dcfg().desc;
         document.getElementById('horde-btn').textContent = save.hordeBest ? `HORDE (BEST ${save.hordeBest})` : 'HORDE';
         const note = document.getElementById('refund-note');
@@ -1555,7 +1610,7 @@
         document.body.classList.remove('inv');
         document.getElementById('inventory').classList.add('hidden');
         invWho = 0;
-        if (net.role === 'guest' && guestViewOpen()) netSend({ t: 'cfg', cfg: myNetCfg() }); // online: the host applies your changes
+        if (net.role === 'guest' && guestViewOpen()) { netSend({ t: 'cfg', cfg: myNetCfg() }); netSend({ t: 'pause', on: false }); } // online: the host applies your changes and resumes
         if (invInGame) { if (state === 'paused') togglePause(); }
         else if (!document.getElementById('main-menu').classList.contains('hidden')) renderMenu();
     }
@@ -1683,8 +1738,8 @@
         renderLoadout();
     }
     // Mid-mission weapon swap: reserves are shared per ammo type; a newly equipped weapon comes loaded
-    function applyLoadoutToPlayer(items) { // items: another Guardian's weapons (Player 2)
-        const p = player, gear = items || save.loadout.map(uid => save.inventory.find(it => it.uid === uid)).filter(Boolean);
+    function applyLoadoutToPlayer(gearList) { // gearList: another Guardian's weapons (Player 2)
+        const p = player, gear = gearList || save.loadout.map(uid => save.inventory.find(it => it.uid === uid)).filter(Boolean);
         const slot = Math.max(0, LOADOUT_SLOTS.findIndex(sl => sl.ammo === WEAPONS[p.weapon].ammo));
         for (const it of gear) {
             if (p.owned.includes(it.wid)) continue;
@@ -1935,9 +1990,15 @@
         t.level = d.level; t.xp = 0;
         const slot = save.loadout.indexOf(d.uid);
         if (slot >= 0) save.loadout[slot] = t.uid; // feeding in the equipped weapon equips the infused one in its place
+        const slot2 = save.p2 && Array.isArray(save.p2.loadout) ? save.p2.loadout.indexOf(d.uid) : -1;
+        if (slot2 >= 0) save.p2.loadout[slot2] = t.uid; // ...and the same for Player 2's
         save.inventory = save.inventory.filter(i => i.uid !== d.uid);
         fixLoadout(save);
-        if (player && (state === 'playing' || state === 'paused')) applyLoadoutToPlayer();
+        if (player && (state === 'playing' || state === 'paused')) {
+            applyLoadoutToPlayer();
+            const q = players[1];
+            if (q && !q.remote) asPlayer(q, () => applyLoadoutToPlayer(p2LoadoutItems()));
+        }
         persist(); initAudio(); playSound('clear');
         closeInfuse();
         refreshItemViews();
@@ -2217,14 +2278,16 @@
         // A fresh seed every run: the stage is rebuilt from shuffled modules each time you play it
         const rnd = mulberry32((7919 * (wi + 1) + 104729 * (si + 1) + (secret ? 31337 : 0)) ^ ((Math.random() * 0x7fffffff) | 0));
         const isBoss = si === w.stages.length - 1;
-        const levelW = secret ? 3100 : isBoss ? 2900 + wi * 90 : 4600 + si * 350 + wi * 220;
-        const arenaX = isBoss ? levelW - 700 : null;
+        const kind = secret || isBoss ? 'assault' : STAGE_KIND[w.stages[si]] || 'assault';
+        let levelW = secret ? 3100 : isBoss ? 2900 + wi * 90 : 4600 + Math.min(si, 5) * 350 + wi * 220;
+        const plannedW = levelW, arenaX = isBoss ? levelW - 700 : null;
         theme = w;
         // difficulty scales enemy health here; its damage factor is applied once, in hurtPlayer (covers bosses and beams too)
         diff = secret ? { hp: 2.2 * dcfg().hp, dmg: 1.6, speed: dcfg().speed * 1.1 }
-                      : { hp: (1 + 0.2 * wi + 0.05 * si) * dcfg().hp, dmg: 1 + 0.1 * wi, speed: dcfg().speed * (1 + 0.03 * wi) };
+                      : { hp: (1 + 0.2 * wi + 0.05 * Math.min(si, 6)) * dcfg().hp, dmg: 1 + 0.1 * wi, speed: dcfg().speed * (1 + 0.03 * wi) };
         if (coop) diff.hp *= 1.25; // two Guardians: sturdier enemies
-        stage = { idx, world: wi, sub: si, secret, name: w.stages[si], isBoss, levelW, arenaX, endX: isBoss ? null : levelW - 140,
+        stage = { idx, world: wi, sub: si, secret, name: w.stages[si], isBoss, levelW, arenaX, endX: isBoss ? null : levelW - 140, kind,
+                  startGy: kind === 'descent' ? 142 : 230, runes: [], glyphs: [], lore: null,
                   secretsFound: 0, secretsTotal: 0, champKinds: [], loot: [], cp: null, contracts: [], stats: newStageStats(), pylons: null };
         platforms = []; enemies = []; structures = []; treasures = []; checkpoints = [];
 
@@ -2234,7 +2297,7 @@
         stage.dusk = secret ? 0 : Math.min(0.28, si * 0.055);
         const terrain = Object.assign({}, w, { pitChance: w.pitChance + 0.04 * si, heightVar: Math.min(0.75, w.heightVar + 0.07 * si),
                                                platDensity: Math.min(0.9, w.platDensity + 0.04 * si) });
-        buildModules(rnd, terrain, isBoss, levelW, arenaX);
+        levelW = buildModules(rnd, terrain, isBoss, levelW, arenaX); // a stage grows when its modules need the room
         if (isBoss) {
             platforms.push({ x: arenaX + 110, y: 230 - MAX_REACH, w: 90, h: 12 }, { x: arenaX + 500, y: 230 - MAX_REACH, w: 90, h: 12 });
         }
@@ -2250,7 +2313,7 @@
         placeSealedAndKeys(isBoss, arenaX);
 
         // Enemies
-        const count = Math.round((secret ? 20 : isBoss ? 10 + wi * 2 : 24 + si * 5 + wi * 4) * dcfg().count); // more on harder difficulties
+        const count = Math.round((secret ? 20 : isBoss ? 10 + wi * 2 : (24 + Math.min(si, 5) * 5 + wi * 4) * levelW / plannedW) * dcfg().count); // more on harder difficulties
         const s0 = 520, s1 = isBoss ? arenaX - 200 : levelW - 260;
         for (let i = 0; i < count; i++) {
             let ex = s0 + (s1 - s0) * (i + rnd() * 0.8) / count;
@@ -2259,7 +2322,7 @@
             let ey;
             if (t.flying) ey = 50 + rnd() * 90;
             else {
-                const ledge = rnd() < 0.45 && platforms.find(p => !p.ground && !p.move && ex >= p.x && ex + t.w <= p.x + p.w);
+                const ledge = rnd() < 0.45 && platforms.find(p => !p.ground && !p.move && !p.ghost && ex >= p.x && ex + t.w <= p.x + p.w);
                 if (ledge) ey = ledge.y - t.h - 1;
                 else {
                     let g = groundAt(ex) || groundAt(ex + 100);
@@ -2314,7 +2377,8 @@
                 const len = 160 + rnd() * 120, gap = 58 + rnd() * 34;
                 ground(x, x + len, gy);
                 if (gap > 80 && rnd() < 0.6) ledge(x + len + gap / 2 - 22, gy - 46, 44);
-                return [x + len + gap, rnd() < w.heightVar ? (gy === 230 ? 208 : 230) : gy];
+                const ng = rnd() >= w.heightVar ? gy : gy >= 230 ? 208 : isBoss ? (gy === 208 ? 230 : 208) : clamp(gy + (rnd() < 0.4 ? -22 : 22), 132, 230);
+                return [x + len + gap, ng];
             },
             climb(x, gy) { // staircase of ledges up to a lookout, often with a supply cache on top
                 const len = 320, top = Math.max(95, gy - 132), s1 = gy - 44;
@@ -2375,33 +2439,166 @@
                 return [x + len, gy];
             },
         };
-        const weights = { flat: 2, pit: 1 + w.pitChance * 3, climb: 0.9, ledges: 2.6 * w.platDensity, lift: 0.6, outpost: 1.2, shelter: 0.5 };
+        // ---- the newer modules: terraces (the route itself climbs and drops), high roads, buildings and mysteries ----
+        Object.assign(M, {
+            stairsUp(x, gy) { // a flight of ledges up to a higher plateau
+                const d = Math.min(gy - 132, 66 + (rnd() < 0.4 ? 22 : 0)), ng = gy - d, n = Math.max(1, Math.ceil(d / 44));
+                ground(x, x + 90, gy);
+                let cx = x + 90 + 26;
+                for (let k = 1; k < n; k++) { ledge(cx, gy - d * k / n, 58, {}); cx += 58 + 26; }
+                const len = 200 + rnd() * 80;
+                ground(cx, cx + len, ng);
+                if (rnd() < 0.5) cover(cx + 50 + rnd() * (len - 110), ng);
+                return [cx + len, ng];
+            },
+            stairsDown(x, gy) { // the route drops in steps; the gaps between them are pits
+                const d = Math.min(230 - gy, 66 + (rnd() < 0.4 ? 22 : 0)), ng = gy + d, n = Math.max(1, Math.ceil(d / 44)), lead = 130 + rnd() * 60;
+                ground(x, x + lead, gy);
+                if (rnd() < 0.4) cover(x + 40, gy);
+                let cx = x + lead + 22;
+                for (let k = 1; k < n; k++) { ledge(cx, gy + d * k / n, 56); cx += 56 + 22; }
+                const len = 200 + rnd() * 80;
+                ground(cx, cx + len, ng);
+                return [cx + len, ng];
+            },
+            skybridge(x, gy) { // a high road over the ground: a stair up, small platforms (some crumbling, one shuttling) and a chest
+                const by = Math.max(88, gy - 100), R = gy - by, n = 5 + Math.floor(rnd() * 2), mid = 2 + Math.floor(rnd() * (n - 3));
+                ledge(x + 20, gy - R / 3, 50, {}); ledge(x + 90, gy - 2 * R / 3, 50, {});
+                let cx = x + 160, cy = by;
+                ledge(cx, cy, 56, {}); cx += 56;
+                for (let i = 0; i < n; i++) {
+                    if (i === mid) { // a shuttle across a wide gap: it never leaves more than 8px between itself and either bank
+                        const gapW = 150, x0 = cx + 8, x1 = cx + gapW - 8 - 46;
+                        platforms.push({ x: Math.round(x0), y: Math.round(cy), w: 46, h: 10, move: { x0: Math.round(x0), x1: Math.round(x1), y0: Math.round(cy), y1: Math.round(cy), speed: 0.7, t: 0, dir: 1, wait: 36, hold: 36 } });
+                        cx += gapW;
+                    } else {
+                        cx += 54 + rnd() * 22;
+                        cy = clamp(cy + (rnd() < 0.5 ? -1 : 1) * (6 + rnd() * 14), by - 14, by + 16);
+                    }
+                    const lw = i === n - 1 ? 64 : 38 + rnd() * 12;
+                    ledge(cx, cy, lw, rnd() < 0.3 && i !== n - 1 ? { crumble: { state: 0, t: 0 } } : {});
+                    if (i === n - 1) addTreasure(cx + lw / 2 - 7, cy, 'chest');
+                    cx += lw;
+                }
+                ground(x, cx + 60, gy);
+                return [cx + 60, gy];
+            },
+            ascent(x, gy) { // a cliff of ledges zig-zagging up to a lookout with a chest
+                const top = Math.max(88, gy - 142), R = gy - top, n = 4, len = 340;
+                ground(x, x + len, gy);
+                let lastL = null;
+                for (let k = 1; k <= n; k++) {
+                    const lw = k === n ? 100 : 58, lx = k === n ? x + 150 : x + 50 + (k % 2 ? 0 : 74) + k * 8, y = gy - R * k / n;
+                    ledge(lx, y, lw, k === n ? {} : undefined); lastL = { lx, lw, y };
+                }
+                addTreasure(lastL.lx + lastL.lw / 2 - 7, lastL.y, 'chest');
+                return [x + len, gy];
+            },
+            building(x, gy) { // a block of floors you can climb through, with a treasure on the roof
+                const floors = Math.min(3, Math.floor((gy - 84) / 44)), len = 340 + floors * 20, bx = x + 70, bw = 176 + floors * 10, top = gy - floors * 44;
+                ground(x, x + len, gy);
+                structures.push({ kind: 'building', x: bx, y: top, w: bw, h: gy - top, floors, seed: Math.floor(rnd() * 997) });
+                for (let f = 1; f < floors; f++) ledge(bx + (f % 2 ? 0 : 24), gy - f * 44, bw - 24, { h: 6, floor: true });
+                ledge(bx - 4, top, bw + 8, { h: 8, roof: true });
+                addTreasure(bx + bw - 40, top, rnd() < 0.5 ? 'chest' : 'cache');
+                if (rnd() < 0.5) cover(x + 20, gy);
+                if (rnd() < 0.5) cover(x + len - 50, gy);
+                return [x + len, gy];
+            },
+            vault(x, gy) { // a sealed vault: light all three runes before they fade (shoot them, or blast them with a grenade)
+                const len = 400, vx = x + len - 140, v = { kind: 'vault', x: vx, y: gy - 50, w: 84, h: 50, open: 0, solved: false, timer: 0, runes: [], hinted: false };
+                ground(x, x + len, gy);
+                structures.push(v);
+                const rune = (rx, ry) => { const r = { x: Math.round(rx), y: Math.round(ry), w: 10, h: 14, lit: 0, vault: v }; v.runes.push(r); stage.runes.push(r); };
+                ledge(x + 60, gy - 52, 70, {}); rune(x + 90, gy - 74);
+                rune(x + 190, gy - 70);
+                rune(x + 276, gy - 30);
+                addTreasure(vx + 35, gy, 'vault', { locked: true, vault: v });
+                if (rnd() < 0.5) cover(x + 140, gy);
+                return [x + len, gy];
+            },
+            phantom(x, gy) { // shoot the glyph and a stair of ghost ledges turns solid for a while: it leads to a chest
+                const top = Math.max(92, gy - 150), R = gy - top, n = 4, len = 494, g = { x: x + 50, y: gy - 44, w: 12, h: 16, lit: 0, base: gy, ghosts: [], at: 0 };
+                ground(x, x + len, gy);
+                stage.glyphs.push(g);
+                let cx = x + 120;
+                for (let k = 1; k <= n; k++) {
+                    const y = gy - R * k / n, lw = k === n ? 80 : 52, pl = { x: Math.round(cx), y: Math.round(y), w: lw, h: 10, ghost: true, gone: true, ghostT: 0 };
+                    platforms.push(pl); g.ghosts.push(pl);
+                    if (k === n) addTreasure(cx + lw / 2 - 7, y, 'chest');
+                    cx += lw + 26;
+                }
+                if (rnd() < 0.5) cover(x + len - 60, gy);
+                return [x + len, gy];
+            },
+            tablet(x, gy) { // a lore tablet: reading it is a small secret
+                const len = 240 + rnd() * 80, lines = LORE[stage.world] || LORE[0];
+                ground(x, x + len, gy);
+                structures.push({ kind: 'tablet', x: Math.round(x + 90 + rnd() * (len - 200)), y: gy - 26, w: 14, h: 26, read: false, text: lines[Math.floor(rnd() * lines.length)] });
+                stage.secretsTotal++;
+                if (rnd() < 0.5) cover(x + len - 60, gy);
+                return [x + len, gy];
+            },
+        });
+        // ground levels the route may stand on: 230 down to 132. A height change happens across a pit (a 22px rise at most)
+        // or by a terrace; boss stages stay near the floor so the arena can follow, and keep to modules of at most 420px.
+        const MIN_GY = { climb: 190, tower: 190, ledges: 150, ascent: 190, building: 172, skybridge: 170, stairsUp: 176, phantom: 190 };
+        const BOSS_OK = new Set(['flat', 'pit', 'climb', 'ledges', 'lift', 'tower', 'outpost', 'shelter', 'bunker', 'building', 'ascent', 'vault', 'tablet']);
+        const BASE = { flat: 2, pit: 1 + w.pitChance * 3, climb: 0.9, ledges: 2.6 * w.platDensity, lift: 0.6, outpost: 1.2, shelter: 0.5,
+                       stairsUp: 0.5, stairsDown: 1.3, ascent: 0.45, building: 0.75, skybridge: 0.5, vault: 0.3, phantom: 0.3, tablet: 0.45 };
+        const KIND_W = {
+            skyline: { climb: 1.5, ascent: 2.4, building: 2.2, skybridge: 2.0, tower: 1.5, pit: 0.7, stairsUp: 1.6, tablet: 0.6 },
+            ruins: { vault: 2.6, phantom: 2.6, tablet: 2.8, bunker: 1.6, shelter: 1.6, building: 1.5 },
+            gauntlet: { pit: 1.7, lift: 2.4, skybridge: 2.6, outpost: 1.3, flat: 0.7, ledges: 0.7 },
+            descent: { stairsDown: 3.2, pit: 1.2, outpost: 1.2, stairsUp: 0.3 },
+        }[stage.kind] || {};
         const forced = [['tower', 0.15 + rnd() * 0.55], ['bunker', 0.1 + rnd() * 0.65], ['shelter', 0.05 + rnd() * 0.8]];
         if (!isBoss && levelW > 3800) forced.push(['bunker', 0.1 + rnd() * 0.8]);
         if (!isBoss && levelW > 5400) forced.push(['tower', 0.5 + rnd() * 0.4]); // the longest stages get a second tower
-        let x = 450, gy = 230, last = '', lastCp = 0;
-        ground(0, 450, 230);
-        while (x < endZone - 200 || forced.length) { // the tower and bunker are always placed
+        const kindForced = { skyline: ['building', 'ascent', 'skybridge'], ruins: ['vault', 'phantom', 'tablet'], gauntlet: ['skybridge', 'skybridge'], descent: ['stairsDown'] }[stage.kind] || [];
+        kindForced.forEach((id, i) => forced.push([id, 0.1 + (i + rnd() * 0.6) * (0.8 / kindForced.length)]));
+        if (!isBoss && !kindForced.length && stage.sub >= 1) forced.push([['building', 'skybridge', 'ascent', 'vault', 'phantom', 'stairsUp'][Math.floor(rnd() * 6)], 0.2 + rnd() * 0.6]);
+        const WIDEST = isBoss ? 420 : 600; // the widest module, so the forced ones are placed in time
+        const startGy = stage.startGy;
+        let x = 450, gy = startGy, last = '', lastCp = 0;
+        ground(0, 450, startGy);
+        for (let guard = 0; guard < 90 && (x < endZone - 200 || forced.length); guard++) { // the forced modules are always placed
             // a checkpoint roughly every 650px, always on the solid ground a module starts with
             if (x - lastCp >= 650) { checkpoints.push({ x: x + 26, y: gy, active: false }); lastCp = x; }
             let id;
             const due = forced.findIndex(([, at]) => x >= at * endZone);
-            const lastChance = forced.length && endZone - x < 420 * forced.length + 220; // 420 = widest module
+            const lastChance = forced.length && endZone - x < WIDEST * forced.length + 220;
             if (due >= 0 || lastChance) id = forced.splice(due >= 0 ? due : 0, 1)[0][0];
-            else { do { id = pickWeighted(weights, rnd); } while (id === last && id !== 'flat'); }
+            else {
+                const wts = {};
+                for (const k in BASE) {
+                    let v = BASE[k] * (KIND_W[k] || 1);
+                    if ((isBoss && !BOSS_OK.has(k)) || (MIN_GY[k] && gy < MIN_GY[k]) || (k === 'stairsDown' && gy >= 230) || (k === 'stairsUp' && gy < 176)) v = 0;
+                    if ((k === 'vault' || k === 'phantom' || k === 'tablet') && stage.sub < 1) v *= 0.4;
+                    if (v > 0) wts[k] = v;
+                }
+                do { id = pickWeighted(wts, rnd); } while (id === last && id !== 'flat');
+            }
+            if (MIN_GY[id] && gy < MIN_GY[id]) { // too low for this module: climb down first, and come back to it
+                forced.push([id, 0]);
+                id = gy < 230 && !isBoss ? 'stairsDown' : 'flat';
+            }
             if ((id === 'lift' || id === 'outpost') && x + 380 > endZone) id = 'flat';
             last = id;
             [x, gy] = M[id](x, gy);
         }
         // drop to the arena floor across a small gap (no walls); a pit module already ends in a gap
         if (isBoss && gy !== 230 && last !== 'pit') x += 64;
-        ground(x, levelW, isBoss ? 230 : gy);
+        const finalW = isBoss ? levelW : Math.max(levelW, x + 560); // the stage grows when the modules needed more room
+        ground(x, finalW, isBoss ? 230 : gy);
+        if (finalW !== levelW) { stage.levelW = finalW; stage.endX = finalW - 140; }
         if (isBoss) checkpoints.push({ x: Math.max(x + 20, arenaX - 70), y: 230, active: false }); // last stop before the arena
+        return finalW;
     }
     // A sealed chest (60% of stages) and a sigil key (45%) sit on ledges away from the start.
     // Keys favour the sigil of a sealed chest you are already carrying.
     function randomLedgeSpot(isBoss, arenaX) {
-        const spots = platforms.filter(p => !p.ground && !p.move && !p.step && !p.crumble && p.w >= 40 && p.x > 600 && (!isBoss || p.x < arenaX - 120)
+        const spots = platforms.filter(p => !p.ground && !p.move && !p.step && !p.crumble && !p.ghost && p.w >= 40 && p.x > 600 && (!isBoss || p.x < arenaX - 120)
             && !treasures.some(t => t.x > p.x - 10 && t.x < p.x + p.w + 10 && Math.abs(t.y + t.h - p.y) < 2));
         const p = spots[Math.floor(Math.random() * spots.length)];
         return p && { x: p.x + p.w / 2 - 7, y: p.y };
@@ -2426,6 +2623,24 @@
     // per-run tallies: they drive the contractors' contracts (keys match CONTRACTORS[..].pool[..].stat)
     const newStageStats = () => ({ kills: 0, critKills: 0, meleeKills: 0, grenadeKills: 0, superKills: 0, heavyKills: 0, perfectDodges: 0,
         champKills: 0, chests: 0, secrets: 0, sealed: 0, earned: 0, clears: 0, flawless: 0, bossKills: 0, hordeWave: 0, weaponKills: {} });
+    // Co-op keeps both Guardians on one screen, so a partner who stays behind holds the leader back at the edge of the
+    // screen. After a warning, the one left behind is brought to the leader.
+    let apartT = 0;
+    function updateRegroup() {
+        const live = alivePlayers();
+        if (!coop || live.length < 2 || (boss && boss.active)) { apartT = 0; return; }
+        const [a, b] = live;
+        apartT = Math.abs(a.x - b.x) > W - 90 ? apartT + 1 : 0;
+        const lead = a.x > b.x ? a : b, back = lead === a ? b : a;
+        if (apartT === 120) popText(back.x - 16, back.y - 22, 'KEEP UP!', '#fbbf24');
+        if (apartT >= 240) {
+            apartT = 0;
+            back.x = clamp(lead.x - lead.facing * 22, Math.max(minArenaX(), cameraX + 2), stage.levelW - back.w); back.y = lead.y - 6; back.vx = back.vy = 0;
+            back.invuln = Math.max(back.invuln, 90); back.dashT = 0; back.safeX = lead.safeX; back.safeY = lead.safeY;
+            rings.push({ x: back.x + back.w / 2, y: back.y + back.h / 2, r: 4, maxR: 30, life: 18, max: 18, color: '#fbbf24' });
+            popText(back.x - 20, back.y - 16, `P${back.pid + 1} REGROUPED`, '#fbbf24'); playSound('pickup');
+        }
+    }
     function updateCheckpoints() {
         for (const cp of checkpoints) {
             if (cp.active || !players.some(q => !q.dead && q.x + q.w / 2 >= cp.x)) continue;
@@ -2462,7 +2677,7 @@
             if (inside && !s.found) { s.found = true; stage.stats.secrets++; popText(s.x + s.w / 2 - 34, s.y - 8, 'SECRET AREA!', '#e879f9'); playSound('pickup'); }
         }
         for (const t of treasures) {
-            if (t.opened || !touching(t)) continue;
+            if (t.opened || t.locked || !touching(t)) continue;
             t.opened = true; stage.secretsFound++;
             const cx = t.x + 7, cy = t.y;
             if (t.kind === 'shard') { // the Echo Shard: opens the secret stage for good
@@ -2490,17 +2705,18 @@
                 continue;
             }
             stage.stats.chests++;
-            const reward = t.kind === 'secret' ? 250 + Math.round(Math.random() * 150) : t.kind === 'chest' ? 150 + Math.round(Math.random() * 100) : 60 + Math.round(Math.random() * 60);
+            const reward = t.kind === 'vault' ? 320 + Math.round(Math.random() * 160) : t.kind === 'secret' ? 250 + Math.round(Math.random() * 150) : t.kind === 'chest' ? 150 + Math.round(Math.random() * 100) : 60 + Math.round(Math.random() * 60);
             credits += reward; score += reward * 2;
             spawnItem(cx, cy - 4, 'orb'); spawnItem(cx + 6, cy - 4, 'special');
             if (t.kind !== 'cache') spawnItem(cx, cy - 8, 'heavy');
-            if (t.kind === 'secret') addSuper(40);
-            const color = t.kind === 'secret' ? '#e879f9' : t.kind === 'chest' ? '#facc15' : '#4ade80';
+            if (t.kind === 'secret' || t.kind === 'vault') addSuper(40);
+            const color = t.kind === 'secret' ? '#e879f9' : t.kind === 'vault' ? '#7dd3fc' : t.kind === 'chest' ? '#facc15' : '#4ade80';
             burst(cx, cy, 24, color, 3, 30);
             rings.push({ x: cx, y: cy, r: 4, maxR: 34, life: 18, max: 18, color });
-            popText(cx - 34, cy - 14, `${t.kind === 'secret' ? 'SECRET STASH' : t.kind === 'chest' ? 'TREASURE' : 'CACHE'} +${reward}`, color);
+            popText(cx - 34, cy - 14, `${t.kind === 'secret' ? 'SECRET STASH' : t.kind === 'vault' ? 'VAULT TREASURE' : t.kind === 'chest' ? 'TREASURE' : 'CACHE'} +${reward}`, color);
             playSound('clear');
             dropLoot(cx, cy);
+            if (t.kind === 'vault') dropLoot(cx + 8, cy); // a vault drops two items
         }
     }
     // Every chest drops one gear item: Common 74%, Rare 20%, Legendary 5%, Exotic 1%.
@@ -2533,7 +2749,7 @@
     }
 
     function makeBoss(type) {
-        const d = BOSSES[type], ax = stage.arenaX, hp = type === 'nimays' ? d.hp : Math.round(d.hp * dcfg().hp * (coop ? 1.5 : 1));
+        const d = BOSSES[type], ax = stage.arenaX, hp = type === 'nimays' ? d.hp : Math.round(d.hp * dcfg().hp * dcfg().boss * (coop ? 1.5 : 1));
         type = d.base || type; // later worlds' bosses fight like an earlier one, recoloured (hue)
         return {
             type, hue: d.hue || 0, name: d.name, x: ax + 420, y: { tyrant: 190, forgemaster: 186, thorn: 170 }[type] || 110, r: d.r, hp, maxHp: hp, parts: [],
@@ -2557,11 +2773,11 @@
         const maxShield = cls.maxShield, maxHp = 100;
         const a = opts.armor || save.armor, liftMax = Math.round(80 * (1 + (selectedClass === 'sentinel' ? 0.2 * a.classItem : 0)));
         return {
-            x: 60, y: 190, w: 16, h: 30, vx: 0, vy: 0, speed: cls.speed * (1 + 0.04 * a.legs), jumpForce: -7.2 * (1 + 0.02 * a.legs),
+            x: 60, y: (stage && stage.startGy || 230) - 40, w: 16, h: 30, vx: 0, vy: 0, speed: cls.speed * (1 + 0.04 * a.legs), jumpForce: -7.2 * (1 + 0.02 * a.legs),
             grounded: false, ground: null, jumpsUsed: 0, coyote: 0, jumpBuffer: 0, dropTimer: 0,
             liftFuel: liftMax, liftMax, gliding: false, facing: 1, crouch: false,
             // armor piece effects
-            regenDelayMax: Math.round(180 * (1 - 0.12 * a.helmet)), shieldRegen: 0.5 * (1 + 0.15 * a.helmet),
+            regenDelayMax: Math.round(180 * (1 - 0.12 * a.helmet) * dcfg().regen), shieldRegen: 0.5 * (1 + 0.15 * a.helmet),
             meleeMult: (1 + 0.2 * a.arms) * (selectedClass === 'sentinel' ? 1.6 : 1), reloadMult: 1 - 0.06 * a.arms,
             dmgTaken: (1 - 0.05 * a.chest) * (selectedClass === 'sentinel' ? 0.85 : 1),
             doubleJump: 0.92 + (selectedClass === 'ranger' ? 0.03 * a.classItem : 0),
@@ -2581,7 +2797,7 @@
             rampage: 0, rampageT: 0, abilityCd: 0, markT: 0,
             reloadTimer: 0, reloadFor: null, fireTimer: 0, burstLeft: 0, burstTimer: 0, switchTimer: 0,
             anim: 0, legFrame: 0, invuln: 60, meleeCd: 0, meleeAnim: 0, grenadeCd: 0,
-            safeX: 60, safeY: 190,
+            safeX: 60, safeY: (stage && stage.startGy || 230) - 40,
             pid: 0, cls: selectedClass, el: selectedElement, origin: null, respawnT: 0,
         };
     }
@@ -2635,7 +2851,7 @@
         }
         applyGfx();
         resetGame();
-        document.getElementById('hud-help').textContent = controlsHint();
+        refreshHint(); pausedBy = null; padNote = '';
         state = 'playing';
         syncTouchUi();
         lastTs = 0; acc = 0;
@@ -2656,11 +2872,15 @@
         document.getElementById('main-menu').classList.remove('hidden');
         renderMenu();
     }
-    function togglePause() {
+    // Online, the host's pause has priority: a pause the host made is only ended by the host.
+    let pausedBy = null; // 'host' | 'guest'
+    let padNote = '';    // why the game paused by itself (a gamepad came unplugged)
+    function togglePause(by = 'host') {
         if (invOpen) return;
+        if (state === 'paused' && pausedBy === 'host' && by === 'guest') return;
         for (const p of players) p.aiming = null;
-        if (state === 'playing') state = 'paused';
-        else if (state === 'paused') { state = 'playing'; lastTs = 0; }
+        if (state === 'playing') { state = 'paused'; pausedBy = by; }
+        else if (state === 'paused') { state = 'playing'; lastTs = 0; pausedBy = null; padNote = ''; }
         if (music.playing && musicOn) musicVolume(state === 'paused' ? MUSIC_VOL * 0.3 : MUSIC_VOL, 0.25); // duck while paused
         syncTouchUi();
     }
@@ -2688,6 +2908,7 @@
         }
         if (state === 'menu' || state === 'over') return;
         if (GAME_KEYS.has(e.code) || a) e.preventDefault();
+        if (a) setLastDevice('kb');
         keys[e.code] = true;
         if (e.repeat) return;
         if (e.code === 'Escape' || a === 'pause') { togglePause(); return; }
@@ -2695,7 +2916,7 @@
         if (state !== 'playing') return;
         const p = route && players[route.pid];
         if (!p || p.dead) return;
-        if ((a === 'fire' || a === 'up') && route.pid === mouseOwner()) mouse.active = false; // back to keyboard aim
+        if (a === 'fire' || a === 'up') p.aimSrc = 'keys'; // aiming with the keys again
         asPlayer(p, () => playerAction(a, true));
     });
     window.addEventListener('keyup', e => {
@@ -2717,11 +2938,12 @@
     (() => {
         const cv = document.getElementById('gameCanvas');
         const toGame = e => { const r = cv.getBoundingClientRect(); mouse.x = (e.clientX - r.left) / r.width * W; mouse.y = (e.clientY - r.top) / r.height * H; };
-        cv.addEventListener('mousemove', e => { toGame(e); if (state === 'playing') mouse.active = true; });
+        const grabAim = () => { const mp = players[mouseOwner()]; if (mp) mp.aimSrc = 'mouse'; setLastDevice('kb'); }; // the mouse takes over the aim
+        cv.addEventListener('mousemove', e => { toGame(e); if (state === 'playing') { mouse.active = true; if (Math.abs(e.movementX) + Math.abs(e.movementY) >= 2) grabAim(); } });
         cv.addEventListener('mousedown', e => {
             e.preventDefault(); toGame(e);
             if (state !== 'playing') return;
-            initAudio(); mouse.active = true;
+            initAudio(); mouse.active = true; grabAim();
             if (e.button === 0) mouse.down = true;
             const mp = players[mouseOwner()];
             if (e.button === 2 && mp && !mp.dead) asPlayer(mp, () => beginAim('grenade'));
@@ -2747,6 +2969,8 @@
     // Solo, Player 1 takes the first gamepad. In co-op Player 2 takes it, unless there are two (one each).
     let pads = [];
     const padPrev = {};
+    let lastDevice = 'kb'; // the device that gave input last: the on-screen hints follow it
+    function setLastDevice(d) { if (d !== lastDevice) { lastDevice = d; refreshHint(); } }
     function pollPads() { // once per frame: each pad's buttons now and on the previous frame
         let list = [];
         try { list = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(g => g && g.connected) : []; } catch (e) {}
@@ -2754,16 +2978,24 @@
             const b = g.buttons.map((x, i) => (i === 6 || i === 7) ? x.pressed || x.value > 0.35 : x.pressed);
             const prev = padPrev[g.index] || b.map(() => false);
             padPrev[g.index] = b;
-            return { b, prev, ax: g.axes };
+            return { b, prev, ax: g.axes, index: g.index, id: g.id || 'gamepad' };
         });
+        if (pads.some(pd => pd.b.some((v, i) => v && !pd.prev[i]) || Math.hypot(pd.ax[0] || 0, pd.ax[1] || 0) > 0.6 || Math.hypot(pd.ax[2] || 0, pd.ax[3] || 0) > 0.6)) setLastDevice('pad');
     }
     // Local co-op: each player plays with the keyboard (and mouse) or a gamepad, as picked in the co-op panel.
-    // Gamepads go to the players who picked one, in order; a player whose gamepad isn't connected uses the keyboard.
+    // Which gamepad is whose: a pad a player CLAIMED in CONTROLS comes first, then the free ones in player order.
+    // A player whose gamepad isn't connected uses the keyboard.
     let inputDev = ['kb', 'pad'], mouseFor = 0;
+    const padSlots = [null, null]; // Gamepad.index claimed by Player 1 / Player 2 (this session only: the indices change)
+    const claimedPad = pid => padSlots[pid] == null ? null : pads.find(pd => pd.index === padSlots[pid]) || null;
     function padOf(pid) {
-        if (!localCoop) return pid ? null : pads[0] || null;
-        const k = [0, 1].filter(i => inputDev[i] === 'pad').indexOf(pid);
-        return k < 0 ? null : pads[k] || null;
+        if (!localCoop) return pid ? null : claimedPad(0) || pads[0] || null;
+        if (inputDev[pid] !== 'pad') return null;
+        const mine = claimedPad(pid);
+        if (mine) return mine;
+        const others = [0, 1].filter(i => i !== pid && inputDev[i] === 'pad').map(claimedPad).filter(Boolean);
+        const free = pads.filter(pd => !others.includes(pd)), waiting = [0, 1].filter(i => inputDev[i] === 'pad' && !claimedPad(i));
+        return free[waiting.indexOf(pid)] || null;
     }
     const onKeyboard = pid => !padOf(pid); // picked the keyboard, or their gamepad isn't there
     function kbOwner(set) { // which player a keyboard layout (kb1: left keys, kb2: arrows and number pad) drives
@@ -2795,7 +3027,17 @@
         const x = pad.ax[2] || 0, y = pad.ax[3] || 0, d = Math.hypot(x, y);
         return d > 0.4 ? [x / d, y / d] : null;
     }
+    // A gamepad that comes unplugged mid-mission pauses the game (if that player was using it)
+    const padHad = [false, false];
+    function checkPadDrop() {
+        for (let pid = 0; pid < 2; pid++) {
+            const used = pid === 0 ? (localCoop ? inputDev[0] === 'pad' : lastDevice === 'pad') : localCoop && inputDev[1] === 'pad', has = !!padOf(pid);
+            if (padHad[pid] && !has && used && state === 'playing') { padNote = `PLAYER ${pid + 1}'S GAMEPAD DISCONNECTED`; togglePause('host'); }
+            padHad[pid] = has;
+        }
+    }
     function padInput() { // button presses and releases since the last frame
+        checkPadDrop();
         if (controlsOpen) return;
         for (let pid = 0; pid < 2; pid++) {
             const pad = padOf(pid), p = players[pid];
@@ -2839,6 +3081,9 @@
                ability: ['Numpad6', 'Quote'], super: ['Numpad7', 'KeyO'], reload: ['Numpad3', 'BracketRight'], swap: ['Numpad9', 'BracketLeft'],
                w0: [null, null], w1: [null, null], w2: [null, null], pause: [null, null], inventory: ['NumpadAdd', null] },
         pad: { jump: 0, fire: 7, dash: 1, grenade: 4, melee: 5, ability: 6, super: 3, reload: 2, swap: 8, w0: null, w1: null, w2: null, pause: 9, inventory: null },
+        // INPUT PRIORITY. aim: which device aims when several could: AUTO (the one you used last), MOUSE, GAMEPAD or KEYS.
+        // dir: left and right held together: the LAST one pressed wins, or they cancel out.
+        prio: { aim: 'auto', dir: 'last' },
     };
     const PAD_NAMES = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'START', 'L3', 'R3', 'D-UP', 'D-DOWN', 'D-LEFT', 'D-RIGHT', 'HOME'];
     const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
@@ -2852,6 +3097,13 @@
                     if (Array.isArray(v)) c[set][a] = [0, 1].map(i => typeof v[i] === 'string' && /^[A-Za-z0-9]{1,24}$/.test(v[i]) ? v[i] : null);
                 }
                 if (!STICK_ACTIONS.has(a) && raw.pad && hasOwn(raw.pad, a)) { const b = raw.pad[a]; c.pad[a] = Number.isInteger(b) && b >= 0 && b < 20 ? b : null; }
+            }
+        } catch (e) {}
+        try {
+            const raw = JSON.parse(localStorage.getItem(CONTROLS_KEY) || 'null'), pr = raw && raw.prio;
+            if (pr) {
+                if (['auto', 'mouse', 'pad', 'keys'].includes(pr.aim)) c.prio.aim = pr.aim;
+                if (['last', 'neutral'].includes(pr.dir)) c.prio.dir = pr.dir;
             }
         } catch (e) {}
         return c;
@@ -2883,11 +3135,19 @@
     }
     const padLabel = b => b == null ? '-' : PAD_NAMES[b] || `BUTTON ${b}`;
     const firstKey = a => keyLabel(controls.kb1[a][0] || controls.kb1[a][1]);
+    // the label of an action on the device used last (a gamepad button, or the first key)
+    const actionLabel = a => lastDevice === 'pad' && controls.pad[a] != null && !STICK_ACTIONS.has(a) ? padLabel(controls.pad[a]) : firstKey(a);
     function controlsHint() { // the help line under the game
+        if (lastDevice === 'pad') {
+            const l = a => padLabel(controls.pad[a]);
+            return `[${l('fire')}] FIRE • [${l('dash')}] DASH • [${l('swap')}] WEAPON • [${l('grenade')}] GRENADE • [${l('melee')}] MELEE • ` +
+                   `[${l('ability')}] ABILITY • [${l('super')}] SUPER • [${l('reload')}] RELOAD • [${l('pause')}] PAUSE`;
+        }
         const w = ['w0', 'w1', 'w2'].map(firstKey).join('/');
         return `[CLICK/${firstKey('fire')}] FIRE • [${firstKey('dash')}] DASH • [${w}] WEAPON • [${firstKey('grenade')}] GRENADE • [${firstKey('melee')}] MELEE • ` +
                `[${firstKey('ability')}] ABILITY • [${firstKey('super')}] SUPER • [${firstKey('reload')}] RELOAD • [${firstKey('inventory')}] INVENTORY • [${firstKey('pause')}] PAUSE`;
     }
+    function refreshHint() { const el = document.getElementById('hud-help'); if (el) el.textContent = controlsHint(); }
     let controlsOpen = false, remap = null; // remap: { set, action, slot } while waiting for a key or button
     function openControls() {
         controlsOpen = true; remap = null;
@@ -2899,7 +3159,7 @@
     function closeControls() {
         controlsOpen = false; remap = null;
         document.getElementById('controls').classList.add('hidden');
-        document.getElementById('hud-help').textContent = controlsHint();
+        refreshHint();
         if (invOpen) renderInventoryScreen();
     }
     function saveControls() {
@@ -2907,7 +3167,61 @@
         rebuildControls();
     }
     function resetControls() { controls = JSON.parse(JSON.stringify(DEFAULT_CONTROLS)); remap = null; saveControls(); renderControls(); }
+    // ---- Input priority: who aims, who wins when directions clash, whose gamepad is whose ----
+    function setPrio(k, v) {
+        if (k === 'aim' && ['auto', 'mouse', 'pad', 'keys'].includes(v)) controls.prio.aim = v;
+        else if (k === 'dir' && ['last', 'neutral'].includes(v)) controls.prio.dir = v;
+        else return;
+        saveControls(); renderControls(); initAudio(); playSound('reload');
+    }
+    const rawPads = () => { try { return navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(g => g && g.connected) : []; } catch (e) { return []; } };
+    const shortPadName = id => String(id).replace(/\(.*?\)/g, '').replace(/\s+/g, ' ').trim().slice(0, 28) || 'gamepad';
+    let claiming = null; // the player (0 or 1) whose gamepad is being claimed
+    function claimPad(pid) { // press a button on the gamepad that should be this player's
+        claiming = pid; renderControls(); renderCoop();
+        const snap = gs => new Map(gs.map(g => [g.index, g.buttons.map(b => b.pressed)]));
+        let prev = snap(rawPads());
+        const look = () => {
+            if (claiming !== pid) return;
+            const gs = rawPads();
+            for (const g of gs) {
+                const was = prev.get(g.index) || [];
+                if (!g.buttons.some((b, i) => b.pressed && !was[i])) continue;
+                padSlots[pid] = g.index;
+                for (const o of [0, 1]) if (o !== pid && padSlots[o] === g.index) padSlots[o] = null; // one pad, one player
+                claiming = null; initAudio(); playSound('pickup'); renderControls(); renderCoop();
+                return;
+            }
+            prev = snap(gs);
+            setTimeout(look, 40);
+        };
+        look();
+    }
+    function releasePad(pid) { padSlots[pid] = null; if (claiming === pid) claiming = null; renderControls(); renderCoop(); }
+    function padLine(pid) { // "Xbox Controller [CLAIM]" for the CONTROLS menu and the co-op panel
+        pollPads();
+        const pd = padOf(pid), mine = claimedPad(pid);
+        const what = claiming === pid ? '<span class="text-amber-300">PRESS A BUTTON ON THE GAMEPAD...</span>'
+            : pd ? `${shortPadName(pd.id)}${mine ? ' <span class="text-emerald-400">(claimed)</span>' : ' <span class="text-slate-500">(automatic)</span>'}` : '<span class="text-slate-500">no gamepad found (press a button on it to wake it up)</span>';
+        return `<div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-300"><span class="w-16 ${pid ? 'text-orange-300' : 'text-sky-300'}">PLAYER ${pid + 1}</span><span class="flex-1 min-w-[120px]">${what}</span>
+            <button onclick="claimPad(${pid})" class="px-2 py-1 saturn-button text-[10px] font-bold rounded text-yellow-300">CLAIM</button>${mine ? `<button onclick="releasePad(${pid})" class="px-2 py-1 bg-slate-900 border border-slate-600 text-[10px] rounded text-slate-300">AUTO</button>` : ''}</div>`;
+    }
+    function renderPrio() {
+        const box = document.getElementById('controls-prio');
+        if (!box) return;
+        const pr = controls.prio, b = (on, call, label) => `<button onclick="${call}" style="--c:#34d399" class="pick ${on ? 'sel' : ''} px-2.5 py-1.5 text-[10px] font-bold rounded">${label}</button>`;
+        const two = !!(save.p2 && save.p2.on) && !(net.role === 'host' && net.cfg);
+        box.innerHTML = `<div class="pixel-font text-[9px] text-yellow-400 mb-2">INPUT PRIORITY</div>
+            <div class="flex flex-wrap items-center gap-1.5 mb-1.5"><span class="text-[11px] text-slate-300 w-40">AIM WITH</span>
+                ${b(pr.aim === 'auto', "setPrio('aim','auto')", 'AUTO (LAST USED)')}${b(pr.aim === 'mouse', "setPrio('aim','mouse')", 'MOUSE')}${b(pr.aim === 'pad', "setPrio('aim','pad')", 'GAMEPAD')}${b(pr.aim === 'keys', "setPrio('aim','keys')", 'KEYS')}</div>
+            <div class="flex flex-wrap items-center gap-1.5 mb-2"><span class="text-[11px] text-slate-300 w-40">LEFT + RIGHT TOGETHER</span>
+                ${b(pr.dir === 'last', "setPrio('dir','last')", 'LAST PRESSED WINS')}${b(pr.dir === 'neutral', "setPrio('dir','neutral')", 'CANCEL OUT')}</div>
+            <div class="text-[11px] text-slate-500 leading-snug mb-2">AUTO: the device you touched last aims: the mouse after you move it, the right stick after you push it (and it keeps pointing where you let go), the keys after you press fire or up. A fixed choice wins over the others whenever it can aim.
+                Online, the host's pause and menus have priority: Player 2 can't resume a pause the host made.</div>
+            <div class="flex flex-col gap-1.5">${padLine(0)}${two ? padLine(1) : ''}</div>`;
+    }
     function renderControls() {
+        renderPrio();
         const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
         const cell = (set, a, slot, label) => {
             const on = remap && remap.set === set && remap.action === a && remap.slot === slot;
@@ -3081,19 +3395,30 @@
     // =====================================================================
     //  WEAPONS & PLAYER ACTIONS
     // =====================================================================
+    // Which device aims this Guardian: AUTO is the one they used last (the stick keeps its last direction when let go,
+    // the cursor stays where it is), or the one picked in CONTROLS > AIM when it can aim right now.
+    function aimSource(p) {
+        const pid = p.pid, padOk = !!padOf(pid), mouseOk = pid === mouseOwner() && mouse.active;
+        const want = controls.prio.aim === 'auto' ? p.aimSrc : controls.prio.aim;
+        if (want === 'pad' && padOk) return 'pad';
+        if (want === 'mouse' && mouseOk) return 'mouse';
+        if (want === 'keys') return 'keys';
+        return padAim(padOf(pid)) ? 'pad' : mouseOk ? 'mouse' : 'keys'; // no usable preference: whatever is aiming right now
+    }
     function getAim() {
-        const pid = player ? player.pid : 0, pa = player && padAim(padOf(pid));
-        if (pa) return pa; // a gamepad's right stick
-        if (player && player.remote && net.remote) { // online Player 2: their right stick, or their mouse over the streamed screen
-            const r = net.remote, p = player;
+        const p = player, pid = p ? p.pid : 0;
+        if (p && p.remote && net.remote) { // online Player 2: their right stick, or their mouse over the streamed screen
+            const r = net.remote;
             if (r.a) return r.a;
             if (r.m) { const dx = r.m[0] + cameraX - (p.x + p.w / 2), dy = r.m[1] - (p.y + (p.crouch ? 26 : 13)), d = Math.hypot(dx, dy) || 1; return [dx / d, dy / d]; }
-        }
-        if (!pid && touch.aim && player) return touch.aim;
-        if (pid === mouseOwner() && mouse.active && player) { // free 360° aim toward the cursor
-            const p = player, dx = mouse.x + cameraX - (p.x + p.w / 2), dy = mouse.y - (p.y + (p.crouch ? 26 : 13));
-            const d = Math.hypot(dx, dy) || 1;
-            return [dx / d, dy / d];
+        } else if (p) {
+            if (!pid && touch.aim) return touch.aim;
+            const src = aimSource(p);
+            if (src === 'pad') return padAim(padOf(pid)) || p.lastPadAim || [p.facing, 0];
+            if (src === 'mouse') { // free 360° aim toward the cursor
+                const dx = mouse.x + cameraX - (p.x + p.w / 2), dy = mouse.y - (p.y + (p.crouch ? 26 : 13)), d = Math.hypot(dx, dy) || 1;
+                return [dx / d, dy / d];
+            }
         }
         const up = held.up(), down = held.down(), moving = held.left() || held.right();
         if (up && moving) return [player.facing * 0.7071, -0.7071];
@@ -3166,11 +3491,17 @@
         else if (p.mags[p.weapon] === 0) startReload();
     }
 
+    // Left and right held together: the one pressed last wins (CONTROLS > OPPOSITE DIRECTIONS), or they cancel out
+    function moveDir(p) {
+        const L = !!held.left(), R = !!held.right();
+        if (L && R) return controls.prio.dir === 'last' ? p.lastDir || 0 : 0;
+        return (R ? 1 : 0) - (L ? 1 : 0);
+    }
     // Dash: 11 frames of fast, gravity-free, invulnerable movement. One air dash per jump.
     function startDash() {
         const p = player;
         if (p.dashCd > 0 || p.dashT > 0 || (!p.grounded && p.airDashed)) return;
-        const dir = (held.right() ? 1 : 0) - (held.left() ? 1 : 0);
+        const dir = moveDir(p);
         p.dashDir = dir || p.facing;
         p.dashT = 11; p.dashCd = p.dashCdMax; p.dashHit = false;
         if (!p.grounded) p.airDashed = true;
@@ -3207,7 +3538,7 @@
         const cx = p.x + p.w / 2, foot = p.y + p.h;
         let color = '#e9d5ff';
         if (selectedClass === 'ranger') { // a roll: dash physics (untouchable), then a moment of stealth
-            const dir = (held.right() ? 1 : 0) - (held.left() ? 1 : 0);
+            const dir = moveDir(p);
             p.dashDir = dir || p.facing; p.dashT = 14; p.dashHit = false; p.cloakT = 90;
             if (id === 'marksman') { reloadAllWeapons(p); color = '#fde047'; }
             else { p.meleeCd = 0; color = '#fca5a5'; }
@@ -3278,6 +3609,8 @@
         }
         if (bossHittable() && circleRect(boss.x, boss.y, boss.r, hb)) { damageBoss(meleeDmg, selectedElement); hit = true; }
         if (boss && boss.parts) for (const q of boss.parts) if (q.hp > 0 && circleRect(q.x, q.y, q.r, hb)) { hitBossPart(q, meleeDmg); hit = true; }
+        for (const r of stage.runes) if (!r.vault.solved && overlap(hb, r)) { hitRune(r); hit = true; }
+        for (const g of stage.glyphs) if (overlap(hb, g)) { hitGlyph(g); hit = true; }
         if (hit) shake = Math.max(shake, 2);
     }
 
@@ -3463,7 +3796,7 @@
             if (!stage.horde) { // every champion you defeat grants an extra life (co-op: it first brings back a partner who ran out)
                 const out = players.find(o => o.dead && o.respawnT === -1), mate = players.find(o => !o.dead);
                 if (out && mate) revive(out, mate);
-                else {
+                else if (dcfg().champLife) {
                     livesLeft++;
                     popText(en.x - 20, en.y - 22, '+1 LIFE', '#4ade80');
                     playSound('pickup');
@@ -3497,9 +3830,10 @@
             rings.push({ x: cx, y: cy, r: 6, maxR: 50, life: 18, max: 18, color: CHAMPIONS[en.champ].color });
         }
         // primary ammo is infinite, so enemies only drop special (15%) and heavy (9%)
-        if (Math.random() < 0.4) spawnItem(cx, cy, 'orb');
-        if (Math.random() < 0.15) spawnItem(cx - 6, cy, 'special');
-        if (Math.random() < 0.09) spawnItem(cx + 6, cy - 6, 'heavy');
+        const dr = dcfg().drops; // difficulty: more or fewer drops
+        if (Math.random() < Math.min(0.9, 0.4 * dr)) spawnItem(cx, cy, 'orb');
+        if (Math.random() < Math.min(0.6, 0.15 * dr)) spawnItem(cx - 6, cy, 'special');
+        if (Math.random() < Math.min(0.4, 0.09 * dr)) spawnItem(cx + 6, cy - 6, 'heavy');
     }
 
     function bossHittable() { return boss && boss.active && !boss.dead && boss.alpha > 0.3; }
@@ -3545,6 +3879,7 @@
     }
 
     function explode(x, y, r, dmg, element, kind, wid) {
+        if (stage.runes.length || stage.glyphs.length) mysteryBlast(x, y, r);
         for (const en of enemies) {
             if (en.dead) continue;
             const d = Math.hypot(en.x + en.w / 2 - x, en.y + en.h / 2 - y), reach = r + en.w / 2;
@@ -3619,7 +3954,7 @@
             if (boss.type === 'titan') boss.parts = [];
             boss.floodT = boss.floodWarn = 0; boss.beam = null; boss.gust = 0;
         } else if (stage.cp) { p.x = stage.cp.x - p.w / 2; p.y = stage.cp.y - p.h - 4; }
-        else { p.x = 60; p.y = 190; }
+        else { p.x = 60; p.y = (stage.startGy || 230) - 40; }
         p.hp = p.maxHp; p.shield = p.maxShield; p.vx = 0; p.vy = 0;
         p.invuln = 120; p.reloadTimer = 0; p.burstLeft = 0; p.dashT = 0; p.dashCd = 0; p.focusT = 0; p.slam = 0; p.aiming = null;
         p.safeX = p.x; p.safeY = p.y + 4;
@@ -3893,6 +4228,7 @@
         updateMovers();
         for (const p of players) if (!p.dead) asPlayer(p, updatePlayer);
         updateDowned();
+        updateRegroup();
         updateCheckpoints();
         updateAbilities();
         updateTreasures();
@@ -3903,6 +4239,7 @@
         updateBoss();
         updateHazards();
         updateStageEvents();
+        updateMysteries();
         updateBullets();
         updateItems();
         updateFx();
@@ -3949,22 +4286,28 @@
         if (p.regenDelay > 0) p.regenDelay--;
         else if (p.shield < p.maxShield) p.shield = Math.min(p.maxShield, p.shield + p.shieldRegen);
 
-        const down = held.down(), jumpHeld = held.jump();
-        let dir = (held.right() ? 1 : 0) - (held.left() ? 1 : 0);
+        const down = held.down(), jumpHeld = held.jump(), L = !!held.left(), R = !!held.right(), U = !!held.up();
+        if (L && !p.pL) p.lastDir = -1;
+        if (R && !p.pR) p.lastDir = 1;
+        if (U && !p.pU) p.aimSrc = 'keys'; // pushing up (a key, the D-pad or the left stick) is aiming with the keys
+        p.pL = L; p.pR = R; p.pU = U;
+        const stick = padAim(padOf(p.pid));
+        if (stick) { p.lastPadAim = stick; p.aimSrc = 'pad'; }
+        const dir = moveDir(p);
         p.crouch = down && p.grounded && dir === 0;
 
         p.vx += (dir * p.speed - p.vx) * (p.grounded ? 0.35 * theme.friction : 0.2);
         if (Math.abs(p.vx) < 0.05) p.vx = 0;
         if (p.slam > 0) p.vx = p.slamVx;
         if (dir !== 0) p.facing = dir;
-        const padA = padAim(padOf(p.pid));
-        if (padA) { if (Math.abs(padA[0]) > 0.15) p.facing = padA[0] > 0 ? 1 : -1; } // face the right stick
-        else if (p.remote) { // online Player 2 faces their aim
+        if (p.remote) { // online Player 2 faces their aim
             const r = net.remote;
             if (r && r.a) { if (Math.abs(r.a[0]) > 0.15) p.facing = r.a[0] > 0 ? 1 : -1; }
             else if (r && r.m) p.facing = r.m[0] + cameraX >= p.x + p.w / 2 ? 1 : -1;
         } else {
-            if (p.pid === mouseOwner() && mouse.active) p.facing = mouse.x + cameraX >= p.x + p.w / 2 ? 1 : -1; // face the cursor
+            const src = aimSource(p);
+            if (src === 'pad') { if (stick && Math.abs(stick[0]) > 0.15) p.facing = stick[0] > 0 ? 1 : -1; } // face the right stick
+            else if (src === 'mouse') p.facing = mouse.x + cameraX >= p.x + p.w / 2 ? 1 : -1; // face the cursor
             if (!p.pid && touch.aim && Math.abs(touch.aim[0]) > 0.15) p.facing = touch.aim[0] > 0 ? 1 : -1; // face the fire stick
         }
 
@@ -4017,7 +4360,7 @@
         if (p.slam > 0 && (plat || --p.slam <= 0)) sentinelSlam();
         if (plat) {
             p.jumpsUsed = 0; p.liftFuel = p.liftMax; p.airDashed = false;
-            if (!plat.move) { // never respawn onto a moving platform's old position
+            if (!plat.move && !plat.crumble && !plat.ghost) { // never respawn onto a moving, crumbling or ghost platform
                 p.safeX = clamp(p.x, plat.x + 6, plat.x + plat.w - p.w - 6);
                 p.safeY = plat.y - p.h;
             }
@@ -4039,6 +4382,7 @@
     }
 
     function enemyShot(x, y, a, spd, dmg, extra) {
+        spd *= dcfg().shot; // difficulty: faster or slower enemy bullets
         bullets.push(Object.assign({ x, y, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, owner: 'enemy', kind: 'bullet', dmg, life: 200 }, extra));
     }
 
@@ -4075,6 +4419,7 @@
         const cx = p.x + p.w / 2;
         for (const st of structures) {
             if (st.kind === 'shelter' && cx > st.x + 6 && cx < st.x + st.w - 6 && p.y + p.h > st.y + 10) return true;
+            if (st.kind === 'building' && cx > st.x + 6 && cx < st.x + st.w - 6 && p.y + p.h > st.y + st.h - 40) return true; // the ground floor
             if (st.kind === 'cover' && p.crouch && Math.abs(cx - (st.x + st.w / 2)) < st.w / 2 + 14) return true;
         }
         return selectedClass === 'ranger' && p.crouch && Math.abs(p.vx) < 0.2 ? 'far' : false;
@@ -4114,7 +4459,7 @@
         const slow = en.chill > 0 ? 1 - 0.5 * en.chill / 100 : 1, x0 = en.x;
 
         const dx = pcx - (en.x + en.w / 2), dy = pcy - (en.y + en.h / 2);
-        en.aware = en.minion || (Math.abs(dx) < (t.range || 260) && Math.abs(dy) < (t.flying ? 220 : 150));
+        en.aware = en.minion || (Math.abs(dx) < (t.range || 260) * dcfg().aware && Math.abs(dy) < (t.flying ? 220 : 150));
         if (hid && !en.minion && (Math.abs(dx) > seeRange || Math.abs(dy) > 40)) en.aware = false; // lost sight of you
         if (en.champ) {
             const mode = updateChampion(en, plat, dx, dy);
@@ -4200,7 +4545,7 @@
             en.fireTimer -= slow;
             const ready = en.fireTimer <= 0 && (t.fire !== 'bomb' || Math.abs(dx) < 24);
             if (ready) {
-                en.fireTimer = t.fireRate * (0.8 + Math.random() * 0.4) * (en.champ === 'overload' && en.disrupt <= 0 ? 0.6 : 1);
+                en.fireTimer = t.fireRate * (0.8 + Math.random() * 0.4) * (en.champ === 'overload' && en.disrupt <= 0 ? 0.6 : 1) / dcfg().fire;
                 enemyFire(en, pcx, pcy);
             }
         }
@@ -4211,7 +4556,7 @@
                 const turn = Math.atan2(Math.sin(target - en.aim), Math.cos(target - en.aim));
                 en.aim += clamp(turn, -t.auto.track, t.auto.track);
                 en.facing = Math.cos(en.aim) >= 0 ? 1 : -1;
-                enemyShot(ox, oy, en.aim + (Math.random() - 0.5) * t.auto.spread, t.auto.speed, t.dmg * en.dmgMult, { small: true });
+                enemyShot(ox, oy, en.aim + (Math.random() - 0.5) * t.auto.spread * dcfg().spread, t.auto.speed, t.dmg * en.dmgMult, { small: true });
                 playSound(t.fire === 'minigun' ? 'smg' : 'enemyShot');
                 en.burstLeft--; en.burstT = t.auto.gap;
             } else {
@@ -4706,7 +5051,66 @@
     }
 
     // Dynamic stage events: crumbling ledges give way under you and come back later; debris falls near you
+    // ---- Mysteries ----
+    // A rune vault: three runes to light before the first one fades (shoot them, melee them or blast them). Phantom stairs: a
+    // glyph that turns a stair of ghost ledges solid for 12 seconds. Tablets: walk up to one to read it.
+    const segHitsBox = (x0, y0, x1, y1, bx, by, bw, bh) => Math.max(x0, x1) >= bx && Math.min(x0, x1) <= bx + bw && Math.max(y0, y1) >= by && Math.min(y0, y1) <= by + bh;
+    function hitRune(r) {
+        const v = r.vault;
+        if (v.solved || r.lit) return;
+        r.lit = 1;
+        const n = v.runes.filter(q => q.lit).length;
+        if (!(v.timer > 0)) v.timer = 600;
+        playSound(`crystal${Math.min(3, n - 1)}`);
+        rings.push({ x: r.x + r.w / 2, y: r.y + r.h / 2, r: 3, maxR: 22, life: 14, max: 14, color: '#fde047' });
+        burst(r.x + r.w / 2, r.y + r.h / 2, 8, '#fde047', 2, 16);
+        if (n >= v.runes.length) {
+            v.solved = true; v.timer = 0; stage.stats.secrets++;
+            for (const t of treasures) if (t.vault === v) t.locked = false;
+            popText(v.x - 6, v.y - 16, 'THE VAULT OPENS!', '#fde047'); playSound('clear'); flash = Math.max(flash, 4);
+        } else popText(r.x - 14, r.y - 10, `RUNE ${n}/${v.runes.length}: QUICK!`, '#fde68a');
+    }
+    function hitGlyph(g) {
+        const fresh = !g.ghosts.some(q => !q.gone);
+        for (const q of g.ghosts) { q.gone = false; q.ghostT = 720; }
+        g.lit = 1;
+        if (fresh) { popText(g.x - 22, g.y - 14, 'PHANTOM STAIRS!', '#67e8f9'); playSound('crystal3'); }
+        rings.push({ x: g.x + g.w / 2, y: g.y + g.h / 2, r: 3, maxR: 24, life: 14, max: 14, color: '#67e8f9' });
+    }
+    function hitMystery(b, prevY) { // true if a player's shot hit a rune or a glyph (swept, so a fast round can't skip one)
+        const x0 = b.x - b.vx;
+        for (const r of stage.runes) if (!r.vault.solved && segHitsBox(x0, prevY, b.x, b.y, r.x - 3, r.y - 3, r.w + 6, r.h + 6)) { hitRune(r); return true; }
+        for (const g of stage.glyphs) if (segHitsBox(x0, prevY, b.x, b.y, g.x - 3, g.y - 3, g.w + 6, g.h + 6)) { hitGlyph(g); return true; }
+        return false;
+    }
+    function mysteryBlast(x, y, r) {
+        for (const q of stage.runes) if (!q.vault.solved && Math.hypot(q.x + q.w / 2 - x, q.y + q.h / 2 - y) < r + 8) hitRune(q);
+        for (const g of stage.glyphs) if (Math.hypot(g.x + g.w / 2 - x, g.y + g.h / 2 - y) < r + 8) hitGlyph(g);
+    }
+    function updateMysteries() {
+        for (const st of structures) {
+            if (st.kind === 'vault') {
+                if (st.solved) st.open = Math.min(1, st.open + 0.02);
+                else {
+                    if (st.timer > 0 && --st.timer === 0) { st.runes.forEach(q => { q.lit = 0; }); popText(st.x - 6, st.y - 16, 'THE RUNES FADE...', '#94a3b8'); playSound('wrong'); }
+                    if (!st.hinted && players.some(q => !q.dead && Math.abs(q.x - (st.x + st.w / 2)) < 190)) { st.hinted = true; popText(st.x - 40, st.y - 30, 'SEALED VAULT: LIGHT ALL 3 RUNES QUICKLY', '#7dd3fc'); }
+                }
+            } else if (st.kind === 'tablet' && !st.read) {
+                if (players.some(q => !q.dead && Math.abs(q.x + q.w / 2 - (st.x + st.w / 2)) < 22 && Math.abs(q.y + q.h - (st.y + st.h)) < 20)) {
+                    st.read = true; stage.secretsFound++; stage.stats.secrets++;
+                    const reward = 50 + Math.round(Math.random() * 40);
+                    credits += reward; score += reward * 2;
+                    stage.lore = { text: st.text, t: 420 };
+                    popText(st.x - 16, st.y - 12, `LORE +${reward}`, '#e9d5ff'); playSound('crystal2');
+                    rings.push({ x: st.x + 7, y: st.y + 8, r: 3, maxR: 26, life: 16, max: 16, color: '#e9d5ff' });
+                }
+            }
+        }
+        for (const g of stage.glyphs) g.lit = g.ghosts.some(q => !q.gone) ? 1 : 0;
+        if (stage.lore && stage.lore.t > 0) stage.lore.t--;
+    }
     function updateStageEvents() {
+        for (const p of platforms) if (p.ghostT > 0 && --p.ghostT <= 0) p.gone = true; // ghost ledges fade again
         const ev = stage.events;
         if (!ev) return;
         for (const p of platforms) {
@@ -4799,6 +5203,10 @@
     }
     // A Guardian's shot against crystals, boss parts, enemies and the boss (runs as the Guardian who fired it)
     function playerBulletHits(b, prevY) {
+        if ((stage.runes.length || stage.glyphs.length) && hitMystery(b, prevY)) { // runes and glyphs catch a shot
+            if (isExplosive(b)) detonate(b); else if (!b.hit) b.dead = true;
+            return;
+        }
         // Nimays' crystals catch any player shot once the fight has started
         if (stage.pylons && boss && boss.active && !boss.dead) {
             const py = stage.pylons.find(q => b.x > q.x - 2 && b.x < q.x + q.w + 2 && b.y > q.y - 2 && b.y < q.y + q.h);
@@ -4957,7 +5365,7 @@
         if (stage.horde) setHud('hud-lives', '1', 'text-sky-400 font-bold');
         else setHud('hud-lives', String(livesLeft), livesLeft === 1 ? 'text-red-400 font-bold animate-pulse' : 'text-sky-400 font-bold');
         const sp = Math.floor(p.superEnergy);
-        setHud('hud-super', sp >= 100 ? (touch.on ? 'READY' : `READY [${firstKey('super')}]`) : sp + '%', sp >= 100 ? 'text-yellow-300 font-bold animate-pulse' : 'text-yellow-400 font-bold');
+        setHud('hud-super', sp >= 100 ? (touch.on ? 'READY' : `READY [${actionLabel('super')}]`) : sp + '%', sp >= 100 ? 'text-yellow-300 font-bold animate-pulse' : 'text-yellow-400 font-bold');
         const mag = p.mags[p.weapon], res = p.ammo[w.ammo];
         const sidearm = w.ammo === 'primary' && mag <= 0 && res <= 0;
         setHud('hud-weapon', sidearm ? 'SIDEARM' : w.short, 'font-bold');
@@ -5118,7 +5526,19 @@
 
     function drawPlatforms() {
         for (const p of platforms) {
-            if (p.gone || p.x + p.w < cameraX || p.x > cameraX + W) continue;
+            if (p.x + p.w < cameraX || p.x > cameraX + W) continue;
+            if (p.ghost) { // phantom stairs: a faint outline until the glyph is hit, then solid (blinking before it fades)
+                if (p.gone) {
+                    ctx.globalAlpha = 0.22 + 0.1 * Math.sin(frame * 0.08 + p.x); ctx.strokeStyle = '#67e8f9'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]);
+                    ctx.strokeRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1); ctx.setLineDash([]); ctx.globalAlpha = 1;
+                } else if (p.ghostT > 120 || Math.floor(frame / 6) % 2 === 0) {
+                    ctx.fillStyle = 'rgba(103,232,249,0.55)'; ctx.fillRect(p.x, p.y, p.w, p.h);
+                    ctx.fillStyle = '#cffafe'; ctx.fillRect(p.x, p.y, p.w, 2);
+                    ctx.fillStyle = 'rgba(103,232,249,0.25)'; ctx.fillRect(p.x + 4, p.y + p.h, p.w - 8, 2);
+                }
+                continue;
+            }
+            if (p.gone) continue;
             if (p.crumble) {
                 const c = p.crumble, jx = c.state === 1 ? (Math.random() - 0.5) * 2 : 0;
                 ctx.fillStyle = theme.plat; ctx.fillRect(p.x + jx, p.y, p.w, p.h);
@@ -5174,6 +5594,86 @@
             ctx.fillRect(s.ex - 3, s.y - 16, 40, 3);
             ctx.fillStyle = frame % 60 < 30 ? '#facc15' : '#a16207'; ctx.fillRect(s.ex + 15, s.y - 20, 4, 4);
         }
+    }
+    // Buildings: the block behind the player, floor by floor, with lit windows and a door
+    function drawBuildings() {
+        for (const s of structures) {
+            if (s.kind !== 'building' || s.x + s.w < cameraX - 20 || s.x > cameraX + W + 20) continue;
+            ctx.fillStyle = theme.mid; ctx.fillRect(s.x, s.y, s.w, s.h);
+            ctx.fillStyle = 'rgba(2,6,23,0.45)'; ctx.fillRect(s.x, s.y, s.w, s.h);
+            ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(s.x + s.w - 10, s.y, 10, s.h);
+            ctx.fillStyle = theme.midTop; ctx.fillRect(s.x - 3, s.y - 2, s.w + 6, 3);
+            const base = s.y + s.h;
+            for (let f = 0; f < s.floors; f++) {
+                const fy = base - (f + 1) * 44;
+                for (let wx = s.x + 12, i = 0; wx < s.x + s.w - 26; wx += 26, i++) {
+                    ctx.fillStyle = ((i * 7 + f * 3 + s.seed) % 4) === 0 ? (theme.lights || '#fde68a') : 'rgba(15,23,42,0.8)'; ctx.fillRect(wx, fy + 8, 12, 14);
+                    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(wx, fy + 15, 12, 1);
+                }
+                if (f > 0) { ctx.globalAlpha = 0.5; ctx.fillStyle = theme.midTop; ctx.fillRect(s.x, fy + 43, s.w, 1); ctx.globalAlpha = 1; }
+            }
+            ctx.fillStyle = 'rgba(2,6,23,0.9)'; ctx.fillRect(s.x + s.w / 2 - 9, base - 26, 18, 26);
+            ctx.fillStyle = theme.midTop; ctx.fillRect(s.x + s.w / 2 - 10, base - 28, 20, 2);
+        }
+    }
+    // Mysteries behind the player: the vault, its runes, the glyph of the phantom stairs and the lore tablets
+    function drawMysteries() {
+        for (const s of structures) {
+            if (s.x + s.w < cameraX - 20 || s.x > cameraX + W + 20) continue;
+            if (s.kind === 'vault') {
+                ctx.fillStyle = 'rgba(2,6,23,0.88)'; ctx.fillRect(s.x, s.y, s.w, s.h);
+                ctx.fillStyle = theme.plat; ctx.fillRect(s.x - 6, s.y - 6, s.w + 12, 8); ctx.fillRect(s.x - 6, s.y, 6, s.h); ctx.fillRect(s.x + s.w, s.y, 6, s.h);
+                ctx.fillStyle = theme.platTop; ctx.fillRect(s.x - 6, s.y - 6, s.w + 12, 2);
+                if (s.timer > 0) { // the time left to light the rest
+                    ctx.strokeStyle = '#7dd3fc'; ctx.lineWidth = 2; ctx.beginPath();
+                    ctx.arc(s.x + s.w / 2, s.y - 18, 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (s.timer / 600)); ctx.stroke();
+                }
+            } else if (s.kind === 'tablet') {
+                ctx.fillStyle = theme.plat; ctx.fillRect(s.x, s.y + 4, s.w, s.h - 4);
+                ctx.fillStyle = theme.platTop; ctx.fillRect(s.x - 1, s.y + 2, s.w + 2, 3);
+                ctx.fillStyle = s.read ? '#475569' : `rgba(233,213,255,${0.6 + 0.3 * Math.sin(frame * 0.1)})`;
+                for (let i = 0; i < 3; i++) ctx.fillRect(s.x + 3, s.y + 9 + i * 5, s.w - 6 - (i === 2 ? 4 : 0), 1.5);
+                if (!s.read) { ctx.globalAlpha = 0.15; ctx.fillStyle = '#e9d5ff'; ctx.beginPath(); ctx.arc(s.x + s.w / 2, s.y + 12, 16, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+            }
+        }
+        const gem = (x, y, w, h, color, glow, pulse) => {
+            ctx.save(); ctx.translate(x + w / 2, y + h / 2);
+            if (glow) { ctx.globalAlpha = 0.28; ctx.fillStyle = color; ctx.beginPath(); ctx.arc(0, 0, 13, 0, Math.PI * 2); ctx.fill(); }
+            ctx.globalAlpha = glow ? 1 : 0.5 + 0.35 * pulse; ctx.fillStyle = color;
+            ctx.beginPath(); ctx.moveTo(0, -h / 2); ctx.lineTo(w / 2, 0); ctx.lineTo(0, h / 2); ctx.lineTo(-w / 2, 0); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.8; ctx.fillRect(-0.5, -h / 4, 1, h / 2);
+            ctx.restore(); ctx.globalAlpha = 1;
+        };
+        for (const r of stage.runes) if (r.x + r.w > cameraX - 20 && r.x < cameraX + W + 20) gem(r.x, r.y, r.w, r.h, r.lit ? '#fde047' : '#38bdf8', r.lit, 0.5 + 0.5 * Math.sin(frame * 0.12 + r.x));
+        for (const g of stage.glyphs) {
+            if (g.x + g.w < cameraX - 20 || g.x > cameraX + W + 20) continue;
+            ctx.fillStyle = theme.plat; ctx.fillRect(g.x + g.w / 2 - 2, g.y + g.h, 4, g.base - g.y - g.h); // the pillar
+            gem(g.x, g.y, g.w, g.h, g.lit ? '#67e8f9' : '#c084fc', g.lit, 0.5 + 0.5 * Math.sin(frame * 0.1 + g.x));
+        }
+    }
+    // The vault door, in front of the chest: it slides up once the runes are lit
+    function drawVaultDoors() {
+        for (const s of structures) {
+            if (s.kind !== 'vault' || s.x + s.w < cameraX - 20 || s.x > cameraX + W + 20) continue;
+            const h = s.h * (1 - s.open);
+            if (h < 0.5) continue;
+            ctx.fillStyle = theme.plat; ctx.fillRect(s.x, s.y, s.w, h);
+            ctx.fillStyle = 'rgba(0,0,0,0.3)'; for (let yy = s.y + 6; yy < s.y + h; yy += 8) ctx.fillRect(s.x + 2, yy, s.w - 4, 1);
+            const lit = s.runes.filter(q => q.lit).length, cy = s.y + Math.min(s.h * 0.45, h * 0.5);
+            ctx.strokeStyle = lit ? '#fde047' : '#7dd3fc'; ctx.lineWidth = 1.5; ctx.globalAlpha = 0.5 + 0.15 * lit;
+            ctx.beginPath(); ctx.arc(s.x + s.w / 2, cy, 10, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
+            for (let i = 0; i < 3; i++) { ctx.fillStyle = i < lit ? '#fde047' : 'rgba(125,211,252,0.4)'; ctx.fillRect(s.x + s.w / 2 - 9 + i * 7, cy - 1.5, 4, 3); }
+        }
+    }
+    // A lore tablet's text, at the top of the screen
+    function drawLoreBanner() {
+        const L = stage && stage.lore;
+        if (!L || L.t <= 0) return;
+        ctx.globalAlpha = clamp(Math.min(L.t / 40, (420 - L.t) / 20 + 0.2), 0, 1);
+        ctx.fillStyle = 'rgba(2,6,23,0.8)'; ctx.fillRect(40, 38, W - 80, 30);
+        ctx.strokeStyle = 'rgba(192,132,252,0.6)'; ctx.lineWidth = 1; ctx.strokeRect(40.5, 38.5, W - 81, 29);
+        centerText(L.text[0], 51, 5, '#e9d5ff'); centerText(L.text[1], 62, 5, '#cbd5e1');
+        ctx.globalAlpha = 1;
     }
     // Shelters: a dark back wall behind the player...
     function drawShelters() {
@@ -5258,8 +5758,8 @@
                 if (frame % 40 < 4) { ctx.fillStyle = '#fff'; ctx.fillRect(t.x + 2 + (frame % 40) * 2, t.y + bob, 1.5, 1.5); }
                 continue;
             }
-            const c = t.kind === 'secret' ? '#c026d3' : t.kind === 'chest' ? '#b45309' : '#15803d';
-            const trim = t.kind === 'secret' ? '#f0abfc' : t.kind === 'chest' ? '#facc15' : '#86efac';
+            const c = t.kind === 'secret' ? '#c026d3' : t.kind === 'vault' ? '#0369a1' : t.kind === 'chest' ? '#b45309' : '#15803d';
+            const trim = t.kind === 'secret' ? '#f0abfc' : t.kind === 'vault' ? '#7dd3fc' : t.kind === 'chest' ? '#facc15' : '#86efac';
             if (t.opened) {
                 ctx.globalAlpha = 0.5;
                 ctx.fillStyle = c; ctx.fillRect(t.x, t.y + 4, t.w, 6);
@@ -6021,7 +6521,7 @@
         ctx.fillStyle = ready ? '#ecfeff' : '#94a3b8'; ctx.fillText('DASH', x + 3, y + 7);
         // class ability [F]: same pill style, recharge bar, lit while its effect is running
         x += dw + 3;
-        const ab = classAbility(), aLabel = touch.on ? ab.short : `${firstKey('ability')} ${ab.short}`, aw = ctx.measureText(aLabel).width + 6;
+        const ab = classAbility(), aLabel = touch.on ? ab.short : `${actionLabel('ability')} ${ab.short}`, aw = ctx.measureText(aLabel).width + 6;
         const aReady = p.abilityCd <= 0, aColor = { ranger: '#fde047', sentinel: '#7dd3fc', arcanist: '#c084fc' }[selectedClass];
         ctx.fillStyle = 'rgba(15,23,42,0.7)'; ctx.fillRect(x, y, aw, 9);
         ctx.globalAlpha = 0.35; ctx.fillStyle = aReady ? aColor : '#64748b';
@@ -6069,7 +6569,7 @@
         }
         if (state !== 'playing') return;
         for (const q of players) { // aim reticles for gamepads and Player 2's keyboard (the mouse has its crosshair)
-            if (q.dead || (q.pid === mouseOwner() && !q.remote && mouse.active && !padAim(padOf(q.pid)))) continue; // the mouse player has the crosshair
+            if (q.dead || (q.pid === mouseOwner() && !q.remote && mouse.active && aimSource(q) === 'mouse')) continue; // the cursor is the mouse player's crosshair
             asPlayer(q, () => {
                 const [ax, ay] = getAim(), mx = q.x + q.w / 2 - cameraX + ax * 40, my = q.y + (q.crouch ? 26 : 13) + ay * 40;
                 ctx.strokeStyle = q.pid ? '#fb923c' : ELEMENTS[selectedElement].color; ctx.lineWidth = 1; ctx.globalAlpha = 0.8;
@@ -6384,12 +6884,14 @@
         ctx.save();
         ctx.translate(snap(-cameraX + sx), snap(sy));
         drawTowers();
+        drawBuildings();
         drawShelters();
         drawPlatforms();
         if (gfx128) { drawPlatformShadingHD(); drawShadowsHD(); }
         if (gfx256) drawReflections256();
         drawAbilityFx();
         drawCheckpoints();
+        drawMysteries();
         drawTreasures();
         drawPylons();
         drawBeacon();
@@ -6406,6 +6908,7 @@
         drawBullets();
         drawCovers();
         drawBunkers();
+        drawVaultDoors();
         drawFx();
         if (gfx128) drawLightsHD();
         ctx.restore();
@@ -6419,10 +6922,12 @@
         }
         drawWeaponStrip();
         if (coop) drawCoopHud();
+        drawLoreBanner();
         if (save.contracts.length) drawContracts();
         // crosshair (the system cursor is hidden over the canvas while mouse-aiming)
-        canvas.style.cursor = mouse.active && state === 'playing' ? 'none' : '';
-        if (mouse.active && state === 'playing') {
+        const mouseP = players[mouseOwner()], mouseAims = mouse.active && state === 'playing' && mouseP && !mouseP.dead && aimSource(mouseP) === 'mouse';
+        canvas.style.cursor = mouseAims ? 'none' : '';
+        if (mouseAims) {
             const mo = players[mouseOwner()], mx = mouse.x, my = mouse.y, c = ELEMENTS[mo ? mo.el : selectedElement].color; // in the mouse player's colour
             ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5;
             ctx.beginPath(); ctx.arc(mx, my, 5, 0, Math.PI * 2); ctx.stroke();
@@ -6463,6 +6968,7 @@
             if (stage.champKinds.length) centerText('CHAMPIONS: ' + stage.champKinds.map(k => CHAMPIONS[k].name).join(' + '), 148, 5, CHAMPIONS[stage.champKinds[0]].color);
             if (stage.events && !stage.secret) centerText(stage.events.debris ? 'SECTOR UNSTABLE: CRUMBLING LEDGES AND FALLING DEBRIS' : stage.events.crumble ? 'SECTOR UNSTABLE: CRUMBLING LEDGES' : 'SECTOR STABLE',
                 162, 5, stage.events.crumble ? '#fdba74' : '#94a3b8');
+            if (KIND_TAGLINE[stage.kind]) centerText(KIND_TAGLINE[stage.kind], 176, 5, '#7dd3fc');
             ctx.globalAlpha = 1;
         }
         if (bossIntro > 0 && Math.floor(bossIntro / 15) % 2 === 0) {
@@ -6477,9 +6983,10 @@
         if (state === 'paused') {
             ctx.fillStyle = 'rgba(2, 6, 23, 0.7)'; ctx.fillRect(0, 0, W, H);
             centerText('PAUSED', 112, 16, '#facc15');
+            if (padNote) centerText(padNote, 172, 6, '#fbbf24');
             if (touch.on) { if (!stage.horde) centerText('ABANDONING KEEPS YOUR CREDITS', 137, 5, '#94a3b8'); }
             else {
-                centerText(`${firstKey('pause') !== '-' ? firstKey('pause') + ' / ' : ''}ESC TO RESUME`, 137, 7, '#cbd5e1');
+                centerText(`${actionLabel('pause') !== '-' ? actionLabel('pause') + ' / ' : ''}ESC TO RESUME`, 137, 7, '#cbd5e1');
                 centerText(stage.horde ? 'M TO END THE RUN' : 'M TO ABANDON MISSION (CREDITS ARE KEPT)', 152, 5, '#94a3b8');
             }
         }
@@ -6535,7 +7042,7 @@
     const NET_ACTIONS = new Set(['jump', 'dash', 'reload', 'grenade', 'super', 'melee', 'ability', 'swap', 'w0', 'w1', 'w2']);
     const G_BITS = { left: 1, right: 2, up: 4, down: 8, jump: 16, fire: 32 };
     const net = { role: null, peer: null, conn: null, call: null, code: '', status: '', ping: 0, cfg: null, remote: null,
-                  lastMsg: 0, timer: null, hostState: null, lastBank: null, banked: new Set(), resultId: 0, sentResult: null };
+                  lastMsg: 0, timer: null, hostState: null, lastBank: null, banked: new Set(), resultId: 0, sentResult: null, rateT: 0, rateN: 0 };
     let netAudio = null; // the host's sound, as a stream track
     const netReady = () => !!(net.conn && net.conn.open);
     function netSend(m) { try { if (netReady()) net.conn.send(m); } catch (e) {} }
@@ -6609,7 +7116,10 @@
     }
     function onHostData(m) {
         if (!m || typeof m !== 'object') return;
-        net.lastMsg = performance.now();
+        const nowMs = performance.now();
+        net.lastMsg = nowMs;
+        if (nowMs - net.rateT > 1000) { net.rateT = nowMs; net.rateN = 0; }
+        if (++net.rateN > 240) return; // a flood of messages: ignore the rest of this second
         const num = (v, lo, hi) => Number.isFinite(+v) ? clamp(+v, lo, hi) : 0;
         switch (m.t) {
             case 'hello':
@@ -6634,9 +7144,12 @@
                 if (state === 'playing' && p2 && p2.remote && !p2.dead && NET_ACTIONS.has(m.a)) asPlayer(p2, () => playerAction(m.a, !!m.d));
                 break;
             }
-            case 'pause':
-                if ((state === 'playing' || state === 'paused') && !invOpen && players[1] && players[1].remote) togglePause();
+            case 'pause': { // on: true pauses, false resumes (an older guest sends a bare toggle)
+                if (!(state === 'playing' || state === 'paused') || invOpen || !(players[1] && players[1].remote)) break;
+                const want = m.on === undefined ? state === 'playing' : !!m.on;
+                if (want === (state === 'playing')) togglePause('guest');
                 break;
+            }
             case 'pong':
                 if (Number.isFinite(+m.ts)) net.ping = Math.max(0, Math.round(performance.now() - m.ts));
                 break;
@@ -6673,7 +7186,7 @@
         if (net.cfg && now - net.lastMsg > 8000) { const c = net.conn; guestGone('Player 2 timed out'); try { c.close(); } catch (e) {} return; }
         netSend({ t: 'ping', ts: now });
         const inRun = !!(players[1] && players[1].remote) && state !== 'menu';
-        netSend({ t: 'st', s: state, inRun, ping: net.ping, label: stage && state !== 'menu' ? (stage.horde ? 'HORDE MODE' : `${stageLabel(stage.idx)} ${stage.name}`) : '' });
+        netSend({ t: 'st', s: state, by: pausedBy || '', inRun, ping: net.ping, label: stage && state !== 'menu' ? (stage.horde ? 'HORDE MODE' : `${stageLabel(stage.idx)} ${stage.name}`) : '' });
         if (state === 'over' && inRun && lastResult && net.sentResult !== lastResult) { // Player 2 earns the mission's credits and gold too
             net.sentResult = lastResult;
             netSend({ t: 'res', id: ++net.resultId, won: !!lastResult.won, horde: !!lastResult.horde, earned: lastResult.earned | 0, gold: lastResult.gold | 0 });
@@ -6687,6 +7200,7 @@
     }
     function guestGone(why) { // host side: Player 2 left or dropped
         try { if (net.call) net.call.close(); } catch (e) {}
+        if (state === 'paused' && pausedBy === 'guest') togglePause('host'); // their pause ends with them
         Object.assign(net, { conn: null, call: null, cfg: null, remote: null, ping: 0 });
         if (players[1] && players[1].remote) { // Player 2 leaves the mission
             const p2 = players.pop();
@@ -6703,7 +7217,7 @@
     }
 
     // ---- Player 2 (guest) ----
-    const guest = { keys: {}, mouse: null, mouseOn: false, sent: '', lastSend: 0, raf: 0, wheelAt: 0 };
+    const guest = { keys: {}, mouse: null, mouseOn: false, sent: '', lastSend: 0, raf: 0, wheelAt: 0, aimSrc: null, lastPad: null };
     const guestViewOpen = () => !document.getElementById('net-guest').classList.contains('hidden');
     function myNetCfg() { // the Guardian you play on the host's screen: your class, subclass, origin, loadout and armor
         fixLoadout(save);
@@ -6745,7 +7259,7 @@
             case 'ping': netSend({ t: 'pong', ts: m.ts }); break;
             case 'welcome': setNetStatus('Connected'); break;
             case 'st':
-                net.hostState = { s: String(m.s), inRun: !!m.inRun, ping: m.ping | 0, label: String(m.label || '').slice(0, 60) };
+                net.hostState = { s: String(m.s), by: String(m.by || ''), inRun: !!m.inRun, ping: m.ping | 0, label: String(m.label || '').slice(0, 60) };
                 if (net.hostState.s === 'playing') net.lastBank = null;
                 updateGuestOverlay();
                 break;
@@ -6775,7 +7289,7 @@
             if (pad && !controlsOpen) {
                 for (const i in PAD_ACTION) {
                     const a = PAD_ACTION[i], down = !!(pad.b[i] && !pad.prev[i]), up = !!(!pad.b[i] && pad.prev[i]);
-                    if (a === 'pause') { if (down) { if (invOpen) closeInventory(); else netSend({ t: 'pause' }); } }
+                    if (a === 'pause') { if (down) { if (invOpen) closeInventory(); else netSend({ t: 'pause', on: net.hostState ? net.hostState.s === 'playing' : true }); } }
                     else if (a === 'inventory') { if (down) { if (invOpen) closeInventory(); else guestInventory(); } }
                     else if (NET_ACTIONS.has(a) && (down || up)) netSend({ t: 'act', a, d: down });
                 }
@@ -6803,7 +7317,12 @@
     }
     function guestSendInput() { // held controls and aim, when they change (and twice a second anyway)
         const pa = padAim(pads[0]);
-        const m = { t: 'in', h: guestHeld(), m: guest.mouseOn && guest.mouse ? guest.mouse.map(v => Math.round(v * 10) / 10) : null, a: pa ? pa.map(v => Math.round(v * 100) / 100) : null };
+        if (pa) { guest.lastPad = pa; guest.aimSrc = 'pad'; }
+        let src = controls.prio.aim === 'auto' ? guest.aimSrc : controls.prio.aim;
+        if ((src === 'pad' && !pads[0]) || (src === 'mouse' && !(guest.mouseOn && guest.mouse))) src = null;
+        if (!src) src = pa ? 'pad' : guest.mouseOn ? 'mouse' : 'keys';
+        const aimPad = src === 'pad' ? pa || guest.lastPad : null;
+        const m = { t: 'in', h: guestHeld(), m: src === 'mouse' && guest.mouse ? guest.mouse.map(v => Math.round(v * 10) / 10) : null, a: aimPad ? aimPad.map(v => Math.round(v * 100) / 100) : null };
         const key = JSON.stringify(m), now = performance.now();
         if (key === guest.sent && now - guest.lastSend < 450) return;
         guest.sent = key; guest.lastSend = now;
@@ -6812,21 +7331,22 @@
     function guestKey(e, down) { // your keys (your own CONTROLS, as Player 1) drive Player 2 on the host's screen
         const a = KB1_ACTION[e.code];
         if (GAME_KEYS.has(e.code) || a || e.code === 'Tab') e.preventDefault();
-        if (e.code === 'Escape' || a === 'pause') { if (down && !e.repeat) netSend({ t: 'pause' }); return; }
+        if (e.code === 'Escape' || a === 'pause') { if (down && !e.repeat) netSend({ t: 'pause', on: net.hostState ? net.hostState.s === 'playing' : true }); return; }
         if (a === 'inventory') { if (down && !e.repeat) guestInventory(); return; }
         if (down && e.repeat) return;
         guest.keys[e.code] = down;
-        if (down && (a === 'fire' || a === 'up')) guest.mouseOn = false; // back to keyboard aim
+        if (down && (a === 'fire' || a === 'up')) { guest.mouseOn = false; guest.aimSrc = 'keys'; } // back to keyboard aim
         if (NET_ACTIONS.has(a)) netSend({ t: 'act', a, d: down });
         guestSendInput();
     }
-    function guestInventory() { // your own inventory, over the stream: what you change reaches the host when you close it
+    function guestInventory() { // your own inventory, over the stream: the host's game pauses while it is open, and what you change reaches the host when you close it
         guest.keys = {}; guest.mouseOn = false; guestSendInput();
+        netSend({ t: 'pause', on: true });
         invWho = 0; openInventory();
     }
     (() => { // the mouse over the streamed screen aims, fires (left), throws grenades (right) and swaps weapons (wheel)
         const wrap = document.getElementById('net-video-wrap');
-        const toGame = e => { const r = wrap.getBoundingClientRect(); guest.mouse = [clamp((e.clientX - r.left) / r.width * W, 0, W), clamp((e.clientY - r.top) / r.height * H, 0, H)]; guest.mouseOn = true; };
+        const toGame = e => { const r = wrap.getBoundingClientRect(); guest.mouse = [clamp((e.clientX - r.left) / r.width * W, 0, W), clamp((e.clientY - r.top) / r.height * H, 0, H)]; guest.mouseOn = true; guest.aimSrc = 'mouse'; };
         wrap.addEventListener('mousemove', e => { toGame(e); guestSendInput(); });
         wrap.addEventListener('mousedown', e => {
             e.preventDefault(); toGame(e);
@@ -6856,7 +7376,7 @@
         let msg = '';
         if (!netReady()) msg = net.status || 'Connecting...';
         else if (!h.s || h.s === 'menu' || !h.inRun) msg = 'CONNECTED AS PLAYER 2\nWaiting for the host to start a mission...';
-        else if (h.s === 'paused') msg = 'PAUSED\nP / Esc / Start resumes';
+        else if (h.s === 'paused') msg = h.by === 'host' ? 'PAUSED BY THE HOST\nOnly they can resume' : `PAUSED\n${actionLabel('pause')} / Esc resumes`;
         else if (h.s === 'over') msg = b ? `${b.horde ? 'RUN OVER' : b.won ? 'MISSION COMPLETE' : 'MISSION FAILED'}\n+${b.earned} CREDITS${b.gold ? `  +${b.gold} GOLD` : ''}\nWaiting for the host...` : 'Waiting for the host...';
         box.textContent = msg;
         box.classList.toggle('hidden', !msg);
