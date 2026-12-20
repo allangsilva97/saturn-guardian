@@ -2628,7 +2628,7 @@
     let apartT = 0;
     function updateRegroup() {
         const live = alivePlayers();
-        if (!coop || live.length < 2 || (boss && boss.active)) { apartT = 0; return; }
+        if (!coop || live.length < 2 || stage.horde || (boss && boss.active)) { apartT = 0; return; }
         const [a, b] = live;
         apartT = Math.abs(a.x - b.x) > W - 90 ? apartT + 1 : 0;
         const lead = a.x > b.x ? a : b, back = lead === a ? b : a;
@@ -4037,7 +4037,7 @@
         stage = { idx: -1, horde: true, world: 0, sub: 0, name: 'HORDE ARENA', isBoss: false, levelW: 960, arenaX: null, endX: null,
                   secretsFound: 0, secretsTotal: 0, loot: [], cp: null, contracts: [], stats: newStageStats(),
                   champKinds: CHAMPION_IDS.slice().sort(() => Math.random() - 0.5).slice(0, 2),
-                  killsNeeded: 0, champWarps: 0, champTimer: 0,
+                  killsNeeded: 0, champWarps: 0, champTimer: 0, kind: 'assault', startGy: 230, runes: [], glyphs: [], lore: null,
                   wave: 0, phase: 'break', waveTimer: 150, toSpawn: 0, spawnT: 0, champLeft: 0, banner: 0, elite: false };
         platforms = [ // every ledge is within one jump of the floor or of a lower ledge
             { x: 0, y: 230, w: 960, h: H - 230 + 10, ground: true },
